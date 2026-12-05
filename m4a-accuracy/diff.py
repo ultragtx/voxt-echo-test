@@ -243,7 +243,10 @@ table.sum th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em
 table.sum tr:last-child td { border-bottom: 0; }
 .wrap { overflow-x: auto; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; font-size: 14px; }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.tabs button { font: inherit; border: 0; background: none; color: var(--muted); padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 section.model { display: grid; gap: 14px; }
 .model-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .model-head .num { color: var(--muted); font-size: 14px; }
@@ -276,10 +279,13 @@ dd .diff.wrong, .legend .diff.wrong { background: var(--wrong-bg); color: var(--
 """
 
 SCRIPT = """
+const tabs = document.querySelectorAll('.tabs button');
 const models = document.querySelectorAll('section.model');
 const scoredOnly = document.getElementById('scored-only');
 function apply() {
+  const want = document.querySelector('.tabs button[aria-pressed="true"]').dataset.model;
   models.forEach(s => {
+    s.hidden = s.dataset.model !== want;
     let shown = 0;
     s.querySelectorAll('article').forEach(a => {
       a.hidden = scoredOnly.checked && a.dataset.verdict === 'same';
@@ -288,6 +294,10 @@ function apply() {
     s.querySelector('.empty-state').hidden = shown > 0;
   });
 }
+tabs.forEach(b => b.addEventListener('click', () => {
+  tabs.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  apply();
+}));
 scoredOnly.addEventListener('change', apply);
 apply();
 """
@@ -312,7 +322,10 @@ def page(data):
                    f"<td class=num>{len(d['rows'])} of {d['total']}</td><td class=num>{n['worse']}</td>"
                    f"<td class=num>{n['better']}</td><td class=num>{n['same']}</td></tr>")
     out.append("</tbody></table></div>")
-    out.append('<div class="controls"><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>')
+    out.append('<div class="controls"><div class="tabs" role="group" aria-label="Model">')
+    for i, model in enumerate(data):
+        out.append(f'<button type="button" id="tab-{i}" data-model="{e(model)}" aria-pressed="{"true" if i == 0 else "false"}">{e(NAMES.get(model, model))}</button>')
+    out.append('</div><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>')
     out.append('<div class="legend">'
                '<span><mark class="diff">yellow</mark> where the WAV and the M4A differ, and the reference words there</span>'
                '<span><mark class="diff wrong">red</mark> wrong against the reference (punctuation, case and fillers aside)</span>'
