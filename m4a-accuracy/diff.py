@@ -75,24 +75,40 @@ def key(tok):
 
 
 def against(hyp, ref):
-    """hyp's tokens aligned with ref's: the wrong ones, the ref tokens each stands for, and where ref tokens are missing."""
+    """hyp's tokens aligned with ref's as the eval scores: the wrong ones, and the ref words missing before a token."""
     hi = [i for i, (_, t) in enumerate(hyp) if key(t)]
     ri = [j for j, (_, t) in enumerate(ref) if key(t)]
     sm = difflib.SequenceMatcher(None, [key(hyp[i][1]) for i in hi], [key(ref[j][1]) for j in ri], autojunk=False)
-    wrong, to_ref, missing = set(), {}, set()
+    wrong, missing = set(), {}
     for op, a1, a2, b1, b2 in sm.get_opcodes():
         if op == "insert":  # ref tokens the hyp left out
-            missing.add(hi[a1] if a1 < len(hi) else len(hyp))
-            continue
+            missing[hi[a1] if a1 < len(hi) else len(hyp)] = spaced([ref[j] for j in ri[b1:b2]])
+        elif op != "equal":
+            wrong.update(hi[a1:a2])
+    return wrong, missing
+
+
+WIDE = str.maketrans("，。：；？！、（）", ",.:;?!,()")
+
+
+def loose(tok):
+    return NUMBERS.get(tok.lower(), tok.lower()).translate(WIDE)
+
+
+def places(hyp, ref):
+    """Where each of hyp's tokens is in ref, punctuation and fillers included: a set of ref tokens, or an int, the ref
+    position a token with no counterpart would go before."""
+    sm = difflib.SequenceMatcher(None, [loose(t) for _, t in hyp], [loose(t) for _, t in ref], autojunk=False)
+    out = {}
+    for op, a1, a2, b1, b2 in sm.get_opcodes():
         for a in range(a1, a2):
-            to_ref[hi[a]] = {ri[b1 + a - a1]} if op == "equal" else set(ri[b1:b2])
-            if op != "equal":
-                wrong.add(hi[a])
-    return wrong, to_ref, missing
+            out[a] = {b1 + a - a1} if op == "equal" else set(range(b1, b2)) if b2 > b1 else b1
+    return out
 
 
-def spans(toks, classes, before=None):
-    """toks as HTML, runs of one class in one span, with markers before some tokens."""
+def spans(toks, classes, before, lo=0, hi=None):
+    """toks[lo:hi] as HTML, runs of one class in one span, with markers before some tokens."""
+    hi = len(toks) if hi is None else hi
     out, run, cur = [], [], None
 
     def flush():
@@ -102,57 +118,88 @@ def spans(toks, classes, before=None):
             out.append(text[:lead] + (f'<span class="{cur}">{text[lead:]}</span>' if cur else text[lead:]))
             run.clear()
 
-    for i, tok in enumerate(toks + [("", "")]):
-        mark = (before or {}).get(i, "")
+    for i in range(lo, hi + 1):
+        mark = before.get(i, "") if i < hi or hi == len(toks) else ""
         c = classes.get(i, "")
-        if mark or c != cur or i == len(toks):
+        if mark or c != cur or i == hi:
             flush()
             cur = c
         out.append(mark)
-        if i < len(toks):
-            run.append(tok)
+        if i < hi:
+            run.append(toks[i] if i > lo else ("", toks[i][1]))
     flush()
-    return "".join(out).strip()
+    text = "".join(out).strip()
+    return ("… " if lo > 0 else "") + text + (" …" if hi < len(toks) else "")
 
 
-GAP = '<span class="gap" title="the other transcript has words here"></span>'
-MISS = '<span class="miss" title="a word of the reference is missing here">‸</span>'
+GAP = '<span class="gap" title="the other text has words here">∅</span>'
+LONG = 80  # tokens: a longer clip shows each change in an excerpt
+CONTEXT = 6  # tokens on each side of an excerpt's change
+
+
+def miss(text):
+    return f'<span class="miss" title="missing: {html.escape(text)}">{html.escape(text)}</span>'
 
 
 def rendered(ref, a, b):
-    """The reference, the WAV's and the M4A's transcript as HTML, and the changed spans."""
+    """The reference, the WAV's and the M4A's transcript as HTML (whole, and an excerpt per change), and the changed spans."""
     tr, ta, tb, ops = tokens(ref), *opcodes(a, b)
+    changed = [op for op in ops if op[0] != "equal"]
+    toks = {"ref": tr, "wav": ta, "m4a": tb}
     diff = {"wav": set(), "m4a": set()}
-    gaps = {"wav": set(), "m4a": set()}
-    for op, i1, i2, j1, j2 in ops:
-        if op == "equal":
-            continue
+    gaps = {"ref": set(), "wav": set(), "m4a": set()}
+    for _, i1, i2, j1, j2 in changed:
         diff["wav"].update(range(i1, i2))
         diff["m4a"].update(range(j1, j2))
         if i1 == i2:
             gaps["wav"].add(i1)
         if j1 == j2:
             gaps["m4a"].add(j1)
-    rows, ref_hl, wrong = {}, set(), {}
-    for side, toks in (("wav", ta), ("m4a", tb)):
-        w, to_ref, missing = against(toks, tr)
-        wrong[side] = w
+    classes, before, where, wrong = {}, {}, {}, {}
+    ref_hl = set()
+    for side in ("wav", "m4a"):
+        wrong[side], missing = against(toks[side], tr)
+        where[side] = places(toks[side], tr)
         for i in diff[side]:
-            ref_hl |= to_ref.get(i, set())
-        classes = {}
-        for i in range(len(toks)):
-            if i in diff[side] or i in w:
-                classes[i] = " ".join(c for c, on in (("diff", i in diff[side]), ("wrong", i in w)) if on)
-        before = {i: (MISS if i in missing else "") + (GAP if i in gaps[side] else "") for i in missing | gaps[side]}
-        rows[side] = spans(toks, classes, before)
-    rows["ref"] = spans(tr, {j: "diff" for j in ref_hl})
+            w = where[side][i]
+            if isinstance(w, set):
+                ref_hl |= w
+            else:
+                gaps["ref"].add(w)
+        classes[side] = {i: " ".join(c for c, on in (("diff", i in diff[side]), ("wrong", i in wrong[side])) if on)
+                         for i in range(len(toks[side])) if i in diff[side] or i in wrong[side]}
+        before[side] = {i: (miss(missing[i]) if i in missing else "") + (GAP if i in gaps[side] else "")
+                        for i in set(missing) | gaps[side]}
+    classes["ref"] = {j: "diff" for j in ref_hl}
+    before["ref"] = {j: GAP for j in gaps["ref"] - ref_hl}
+    whole = {k: spans(toks[k], classes[k], before[k]) for k in toks}
+
+    excerpts = []
+    if len(tr) > LONG:
+        windows = []
+        for _, i1, i2, j1, j2 in changed:
+            w = [max(0, i1 - CONTEXT), min(len(ta), i2 + CONTEXT), max(0, j1 - CONTEXT), min(len(tb), j2 + CONTEXT)]
+            if windows and w[0] <= windows[-1][1]:
+                windows[-1][1], windows[-1][3] = max(windows[-1][1], w[1]), max(windows[-1][3], w[3])
+            else:
+                windows.append(w)
+        for wl, wh, ml, mh in windows:
+            pos = []
+            for side, lo, hi in (("wav", wl, wh), ("m4a", ml, mh)):
+                for i in range(lo, hi):
+                    w = where[side][i]
+                    pos += list(w) if isinstance(w, set) else [w]
+            rl, rh = min(pos), min(len(tr), max(pos) + 1)
+            excerpts.append({"ref": spans(tr, classes["ref"], before["ref"], rl, rh),
+                             "wav": spans(ta, classes["wav"], before["wav"], wl, wh),
+                             "m4a": spans(tb, classes["m4a"], before["m4a"], ml, mh)})
+
     chips = []
-    for op, i1, i2, j1, j2 in ops:
-        if op != "equal":
-            x, y = spaced(ta[i1:i2]), spaced(tb[j1:j2])
-            chips.append((x, y, norm(x) == norm(y),
-                          any(i in wrong["wav"] for i in range(i1, i2)), any(j in wrong["m4a"] for j in range(j1, j2))))
-    return rows, chips
+    for _, i1, i2, j1, j2 in changed:
+        x, y = spaced(ta[i1:i2]), spaced(tb[j1:j2])
+        chips.append((x, y, norm(x) == norm(y),
+                      any(i in wrong["wav"] for i in range(i1, i2)), any(j in wrong["m4a"] for j in range(j1, j2))))
+    return whole, excerpts, chips
 
 
 def clips():
@@ -208,7 +255,7 @@ STYLE = """
   /* Layout: one reading column; per model a summary strip, then a card per changed clip. */
   --bg: #f6f7f9; --surface: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dde1e7;
   --accent: #1f5fa8;
-  --hl-bg: #fff0b8; --hl-ink: #4a3a00; --wrong-bg: #fdd8d4; --wrong-ink: #8f1d14;
+  --hl-bg: #ffd44d; --hl-ink: #2e2300; --wrong-bg: #d92d20; --wrong-ink: #ffffff;
   --worse: #b42318; --better: #127a45; --same: #6b7280;
   --sans: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -218,7 +265,7 @@ STYLE = """
     color-scheme: dark;
     --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
     --accent: #79aef0;
-    --hl-bg: #4d3f0f; --hl-ink: #ffe9a3; --wrong-bg: #5a1f1a; --wrong-ink: #ffb4ab;
+    --hl-bg: #9c7a00; --hl-ink: #fffbea; --wrong-bg: #e5484d; --wrong-ink: #ffffff;
     --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
   }
 }
@@ -226,9 +273,10 @@ STYLE = """
   color-scheme: dark;
   --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
   --accent: #79aef0;
-  --hl-bg: #4d3f0f; --hl-ink: #ffe9a3; --wrong-bg: #5a1f1a; --wrong-ink: #ffb4ab;
+  --hl-bg: #9c7a00; --hl-ink: #fffbea; --wrong-bg: #e5484d; --wrong-ink: #ffffff;
   --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
 }
+[hidden] { display: none !important; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .page { max-width: 980px; margin: 0 auto; padding-block: 32px 64px; display: grid; gap: 28px; }
@@ -266,14 +314,19 @@ article { background: var(--surface); border: 1px solid var(--line); border-radi
 .chip .empty { color: var(--muted); font-style: italic; background: none; }
 dl { margin: 0; display: grid; grid-template-columns: 5.5em 1fr; gap: 6px 12px; }
 dt { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 3px; }
-dd { margin: 0; overflow-wrap: anywhere; }
+dd { margin: 0; overflow-wrap: anywhere; line-height: 1.9; }
 dd.ref { color: var(--muted); }
 mark { border-radius: 3px; padding: 0 2px; }
-mark.diff, dd .diff { background: var(--hl-bg); color: var(--hl-ink); border-radius: 3px; padding: 0 1px; }
-dd .wrong { color: var(--worse); text-decoration: underline wavy; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-dd .diff.wrong, .legend .diff.wrong { background: var(--wrong-bg); color: var(--wrong-ink); text-decoration: none; }
-.miss { color: var(--worse); font-weight: 600; margin: 0 1px; }
-.gap { display: inline-block; width: 3px; height: 1.1em; vertical-align: -0.2em; background: var(--muted); opacity: .5; margin: 0 2px; border-radius: 1px; }
+mark.diff, .t .diff { background: var(--hl-bg); color: var(--hl-ink); border-radius: 3px; padding: 1px 2px; font-weight: 600; }
+.t .wrong, .legend .shared { color: var(--worse); }
+.t .diff.wrong, mark.diff.wrong { background: var(--wrong-bg); color: var(--wrong-ink); }
+.miss { color: var(--worse); border: 1.5px dashed var(--worse); border-radius: 3px; padding: 0 3px; margin: 0 2px; font-size: .92em; }
+.miss::before { content: "missing: "; font-size: .8em; opacity: .8; }
+.excerpts { display: grid; gap: 10px; }
+.excerpts dl { border-left: 3px solid var(--line); padding-left: 10px; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details[open] summary { margin-bottom: 8px; }
+.gap { background: var(--hl-bg); color: var(--hl-ink); border-radius: 3px; padding: 0 4px; margin: 0 2px; font-weight: 600; font-size: .85em; }
 .empty-state { color: var(--muted); font-size: 14px; }
 @media (max-width: 520px) { dl { grid-template-columns: 1fr; } dt { padding-top: 0; } }
 """
@@ -303,6 +356,18 @@ apply();
 """
 
 
+def triple(t):
+    return (f'<dl class="t"><dt>Reference</dt><dd class="ref">{t["ref"]}</dd>'
+            f'<dt>WAV</dt><dd>{t["wav"]}</dd><dt>M4A</dt><dd>{t["m4a"]}</dd></dl>')
+
+
+def body(whole, excerpts):
+    if not excerpts:
+        return triple(whole)
+    return (f'<div class="excerpts">{"".join(triple(x) for x in excerpts)}</div>'
+            f'<details><summary>Full transcripts</summary>{triple(whole)}</details>')
+
+
 def page(data):
     e = html.escape
     ow, om = overall(here / "results/wav/mtd.md"), overall(here / "results/m4a/mtd.md")
@@ -327,16 +392,17 @@ def page(data):
         out.append(f'<button type="button" id="tab-{i}" data-model="{e(model)}" aria-pressed="{"true" if i == 0 else "false"}">{e(NAMES.get(model, model))}</button>')
     out.append('</div><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>')
     out.append('<div class="legend">'
-               '<span><mark class="diff">yellow</mark> where the WAV and the M4A differ, and the reference words there</span>'
-               '<span><mark class="diff wrong">red</mark> wrong against the reference (punctuation, case and fillers aside)</span>'
-               '<span><span class="wrong" style="color:var(--worse);text-decoration:underline wavy">red text</span> wrong in both</span>'
-               '<span><span class="miss">‸</span> a reference word is missing</span>'
-               '<span><span class="gap"></span> the other transcript has words here</span></div>')
+               '<span><mark class="diff">yellow</mark> the WAV and the M4A differ here, and the reference there</span>'
+               '<span><mark class="diff wrong">red</mark> differs and is wrong against the reference</span>'
+               '<span><span class="shared">red text</span> wrong in both</span>'
+               '<span><span class="miss">word</span> a reference word left out</span>'
+               '<span><span class="gap">∅</span> the other text has words here</span>'
+               '<span>Punctuation, case and fillers do not count as wrong.</span></div>')
     for model, d in data.items():
         out.append(f'<section class="model" data-model="{e(model)}"><div class="model-head"><h2>{e(NAMES.get(model, model))}</h2>'
                    f'<span class="num">{ow[model]}% → {om[model]}%</span></div>')
         for r in d["rows"]:
-            rows, spans_ = rendered(r["ref"], r["wav"], r["m4a"])
+            rows, excerpts, spans_ = rendered(r["ref"], r["wav"], r["m4a"])
             chips = "".join(
                 f'<span class="chip{" minor" if minor else ""}">'
                 f'<span class="side">WAV</span><span class="a{" wrong" if xw else ""}{"" if x else " empty"}">{e(x) if x else "nothing"}</span>'
@@ -346,10 +412,7 @@ def page(data):
             out.append(f'<article data-verdict="{r["verdict"]}"><div class="head"><span class="clip">{e(r["clip"])}</span>'
                        f'<span class="badge {r["verdict"]}">{ {"worse": "worse", "better": "better", "same": "same score"}[r["verdict"]] }</span>'
                        f'<span class="score num">{r["ew"]}% → {r["em"]}%</span>{notes}</div>'
-                       f'<div class="chips">{chips}</div><dl>'
-                       f'<dt>Reference</dt><dd class="ref">{rows["ref"]}</dd>'
-                       f'<dt>WAV</dt><dd>{rows["wav"]}</dd>'
-                       f'<dt>M4A</dt><dd>{rows["m4a"]}</dd></dl></article>')
+                       f'<div class="chips">{chips}</div>{body(rows, excerpts)}</article>')
         out.append('<p class="empty-state" hidden>No clip of this model changed its score.</p></section>')
     out.append(f"</div><script>{SCRIPT}</script>")
     return "\n".join(out) + "\n"
