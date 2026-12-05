@@ -105,7 +105,7 @@ Each clip: the reference, the WAV's transcript and the M4A's, and the spans that
 - Reference: Let's ship the release on Friday, no wait, on Thursday morning.
 - WAV: Let's ship the release on Friday. No wait, on Thursday morning.
 - M4A: Let's ship the release on Friday? No way, on Thursday morning!
-- Changed: `Friday.` → `Friday?`; `wait` → `way`; `morning.` → `morning!`
+- Changed: `.` → `?`; `wait` → `way`; `.` → `!`
 
 ### en-3: 7.7% → 0.0%
 
