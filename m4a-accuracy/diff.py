@@ -62,14 +62,14 @@ def changes(a, b):
 def marked(a, b, side):
     """One side's transcript as HTML, its changed spans marked."""
     ta, tb, ops = opcodes(a, b)
-    toks, cls = (ta, "del") if side == "wav" else (tb, "ins")
+    toks, cls = (ta if side == "wav" else tb), "diff"
     parts = []
     for op, i1, i2, j1, j2 in ops:
         lo, hi = (i1, i2) if side == "wav" else (j1, j2)
         seg = toks[lo:hi]
         if not seg:
             if op != "equal":
-                parts.append(f'<span class="gap" title="{"added in M4A" if side == "wav" else "dropped in M4A"}"></span>')
+                parts.append(f'<span class="gap" title="{"M4A has text here" if side == "wav" else "WAV has text here"}"></span>')
             continue
         text = html.escape("".join(ws + t for ws, t in seg))
         if op == "equal":
@@ -84,7 +84,7 @@ def clips():
     """Every model's changed clips, with their scores."""
     sw, sm = scores(here / "results/wav/mtd.md"), scores(here / "results/m4a/mtd.md")
     out = {}
-    for model in wav["texts"]:
+    for model in sorted(wav["texts"], key=lambda m: m == "MTD"):  # Qwen3-ASR first, then MOSS
         rows = []
         for clip, runs in wav["texts"][model].items():
             a, b = runs[0], m4a["texts"][model][clip][0]
@@ -115,7 +115,7 @@ def overall(path):
 
 def markdown(data):
     lines = ["# Transcripts that changed after the M4A round trip", "",
-             "~~Struck~~ is the WAV's transcript, **bold** the M4A's. Rounds of one input gave the same text unless noted.",
+             "Each clip: the reference, the WAV's transcript and the M4A's, and the spans that differ. Rounds of one input gave the same text unless noted.",
              "[diff.html](diff.html) shows the same with colors."]
     for model, d in data.items():
         lines += ["", f"## {NAMES.get(model, model)}", ""]
@@ -133,7 +133,7 @@ STYLE = """
   /* Layout: one reading column; per model a summary strip, then a card per changed clip. */
   --bg: #f6f7f9; --surface: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dde1e7;
   --accent: #1f5fa8;
-  --del-bg: #fde3e1; --del-ink: #8f1d14; --ins-bg: #d7f2e3; --ins-ink: #0c5a35;
+  --hl-bg: #fff0b8; --hl-ink: #4a3a00;
   --worse: #b42318; --better: #127a45; --same: #6b7280;
   --sans: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -143,7 +143,7 @@ STYLE = """
     color-scheme: dark;
     --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
     --accent: #79aef0;
-    --del-bg: #4a1d1a; --del-ink: #ffb4ab; --ins-bg: #123d2a; --ins-ink: #8ee3b5;
+    --hl-bg: #4d3f0f; --hl-ink: #ffe9a3;
     --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
   }
 }
@@ -151,7 +151,7 @@ STYLE = """
   color-scheme: dark;
   --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
   --accent: #79aef0;
-  --del-bg: #4a1d1a; --del-ink: #ffb4ab; --ins-bg: #123d2a; --ins-ink: #8ee3b5;
+  --hl-bg: #4d3f0f; --hl-ink: #ffe9a3;
   --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
 }
 body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans);
@@ -168,10 +168,7 @@ table.sum th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em
 table.sum tr:last-child td { border-bottom: 0; }
 .wrap { overflow-x: auto; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; font-size: 14px; }
-.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
-.tabs button { font: inherit; border: 0; background: none; color: var(--muted); padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 section.model { display: grid; gap: 14px; }
 .model-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .model-head .num { color: var(--muted); font-size: 14px; }
@@ -185,29 +182,25 @@ article { background: var(--surface); border: 1px solid var(--line); border-radi
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; display: inline-flex; gap: 6px; align-items: center; }
 .chip.minor { opacity: .6; }
-.chip .a { background: var(--del-bg); color: var(--del-ink); padding: 0 4px; border-radius: 3px; text-decoration: line-through; }
-.chip .b { background: var(--ins-bg); color: var(--ins-ink); padding: 0 4px; border-radius: 3px; }
-.chip .empty { color: var(--muted); font-style: italic; text-decoration: none; background: none; }
+.chip .a, .chip .b { background: var(--hl-bg); color: var(--hl-ink); padding: 0 4px; border-radius: 3px; }
+.chip .side { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+.chip .empty { color: var(--muted); font-style: italic; background: none; }
 dl { margin: 0; display: grid; grid-template-columns: 5.5em 1fr; gap: 6px 12px; }
 dt { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 3px; }
 dd { margin: 0; overflow-wrap: anywhere; }
 dd.ref { color: var(--muted); }
 mark { border-radius: 3px; padding: 0 2px; }
-mark.del { background: var(--del-bg); color: var(--del-ink); text-decoration: line-through; }
-mark.ins { background: var(--ins-bg); color: var(--ins-ink); font-weight: 600; }
+mark.diff { background: var(--hl-bg); color: var(--hl-ink); }
 .gap { display: inline-block; width: 3px; height: 1.1em; vertical-align: -0.2em; background: var(--muted); opacity: .5; margin: 0 2px; border-radius: 1px; }
 .empty-state { color: var(--muted); font-size: 14px; }
 @media (max-width: 520px) { dl { grid-template-columns: 1fr; } dt { padding-top: 0; } }
 """
 
 SCRIPT = """
-const tabs = document.querySelectorAll('.tabs button');
 const models = document.querySelectorAll('section.model');
 const scoredOnly = document.getElementById('scored-only');
 function apply() {
-  const want = document.querySelector('.tabs button[aria-pressed="true"]').dataset.model;
   models.forEach(s => {
-    s.hidden = want !== 'all' && s.dataset.model !== want;
     let shown = 0;
     s.querySelectorAll('article').forEach(a => {
       a.hidden = scoredOnly.checked && a.dataset.verdict === 'same';
@@ -216,10 +209,6 @@ function apply() {
     s.querySelector('.empty-state').hidden = shown > 0;
   });
 }
-tabs.forEach(b => b.addEventListener('click', () => {
-  tabs.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-  apply();
-}));
 scoredOnly.addEventListener('change', apply);
 apply();
 """
@@ -244,20 +233,17 @@ def page(data):
                    f"<td class=num>{len(d['rows'])} of {d['total']}</td><td class=num>{n['worse']}</td>"
                    f"<td class=num>{n['better']}</td><td class=num>{n['same']}</td></tr>")
     out.append("</tbody></table></div>")
-    out.append('<div class="controls"><div class="tabs" role="group" aria-label="Model">'
-               '<button type="button" id="tab-all" data-model="all" aria-pressed="true">Both models</button>')
-    for i, model in enumerate(data):
-        out.append(f'<button type="button" id="tab-{i}" data-model="{e(model)}" aria-pressed="false">{e(NAMES.get(model, model))}</button>')
-    out.append('</div><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>')
-    out.append('<div class="legend"><span><mark class="del">WAV only</mark></span><span><mark class="ins">M4A only</mark></span>'
-               '<span><span class="gap"></span> the other side has text here</span></div>')
+    out.append('<div class="controls"><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>')
+    out.append('<div class="legend"><span><mark class="diff">highlighted</mark> where the WAV and the M4A transcripts differ</span>'
+               '<span><span class="gap"></span> the other side has text here</span>'
+               '<span>The badge says whether the M4A scored worse or better against the reference.</span></div>')
     for model, d in data.items():
         out.append(f'<section class="model" data-model="{e(model)}"><div class="model-head"><h2>{e(NAMES.get(model, model))}</h2>'
                    f'<span class="num">{ow[model]}% → {om[model]}%</span></div>')
         for r in d["rows"]:
             chips = "".join(
-                f'<span class="chip{" minor" if minor else ""}"><span class="a{"" if x else " empty"}">{e(x) if x else "nothing"}</span>→'
-                f'<span class="b{"" if y else " empty"}">{e(y) if y else "nothing"}</span></span>'
+                f'<span class="chip{" minor" if minor else ""}"><span class="side">WAV</span><span class="a{"" if x else " empty"}">{e(x) if x else "nothing"}</span>'
+                f'<span class="side">M4A</span><span class="b{"" if y else " empty"}">{e(y) if y else "nothing"}</span></span>'
                 for x, y, minor in changes(r["wav"], r["m4a"]))
             notes = "".join(f'<span class="note">{e(n)}</span>' for n in r["notes"])
             out.append(f'<article data-verdict="{r["verdict"]}"><div class="head"><span class="clip">{e(r["clip"])}</span>'
