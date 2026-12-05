@@ -20,7 +20,7 @@ Error rate (fillers, punctuation and case aside):
 | Qwen3-ASR 1.7B 8-bit + DFlash | 3.1% | 3.1% |
 | MOSS-Transcribe-Diarize | 3.9% | 4.2% |
 
-[diff.md](diff.md) shows every transcript that changed.
+[diff.html](https://htmlpreview.github.io/?https://github.com/ultragtx/voxt-echo-test/blob/main/m4a-accuracy/diff.html) shows every transcript that changed, the WAV's and the M4A's side by side with the changes marked ([diff.md](diff.md) as plain text).
 
 - **Qwen3-ASR** changed 8 of 31 clips, mostly punctuation. Of the words, two got better (`Vox` → `Voxt`, `P R` → `PR`) and a few filler and short words moved in the long clips.
 - **MOSS-Transcribe-Diarize** changed 10 of 31. Three are only punctuation or case. Of the words:
@@ -44,4 +44,4 @@ VOXTNEW_EVAL_OUT=out/m4a go test -count=1 -timeout 2h -run 'TestEvalMTD$' -v .
 git checkout testdata/eval
 ```
 
-Copy `out/wav` and `out/m4a` to `results/`, then `python3 -I diff.py` writes `diff.md`.
+Copy `out/wav` and `out/m4a` to `results/`, then `python3 -I diff.py` writes `diff.md` and `diff.html`.

@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M4A Transcript Diff</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root {
+  /* Layout: one reading column; per model a summary strip, then a card per changed clip. */
+  --bg: #f6f7f9; --surface: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dde1e7;
+  --accent: #1f5fa8;
+  --del-bg: #fde3e1; --del-ink: #8f1d14; --ins-bg: #d7f2e3; --ins-ink: #0c5a35;
+  --worse: #b42318; --better: #127a45; --same: #6b7280;
+  --sans: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
+    --accent: #79aef0;
+    --del-bg: #4a1d1a; --del-ink: #ffb4ab; --ins-bg: #123d2a; --ins-ink: #8ee3b5;
+    --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c;
+  --accent: #79aef0;
+  --del-bg: #4a1d1a; --del-ink: #ffb4ab; --ins-bg: #123d2a; --ins-ink: #8ee3b5;
+  --worse: #ff8a7a; --better: #6fd6a0; --same: #9aa3b0;
+}
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 980px; margin: 0 auto; padding-block: 32px 64px; display: grid; gap: 28px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0; text-wrap: balance; }
+h2 { font-size: 19px; margin: 0; }
+p { margin: 0; max-width: 68ch; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); align-items: center; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+table.sum { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.sum th, table.sum td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+table.sum th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+table.sum tr:last-child td { border-bottom: 0; }
+.wrap { overflow-x: auto; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; font-size: 14px; }
+.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.tabs button { font: inherit; border: 0; background: none; color: var(--muted); padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+section.model { display: grid; gap: 14px; }
+.model-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.model-head .num { color: var(--muted); font-size: 14px; }
+article { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.clip { font-family: var(--mono); font-weight: 600; }
+.badge { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+.badge.worse { color: var(--worse); } .badge.better { color: var(--better); } .badge.same { color: var(--same); }
+.score { font-size: 13px; color: var(--muted); }
+.note { font-size: 12px; color: var(--worse); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; display: inline-flex; gap: 6px; align-items: center; }
+.chip.minor { opacity: .6; }
+.chip .a { background: var(--del-bg); color: var(--del-ink); padding: 0 4px; border-radius: 3px; text-decoration: line-through; }
+.chip .b { background: var(--ins-bg); color: var(--ins-ink); padding: 0 4px; border-radius: 3px; }
+.chip .empty { color: var(--muted); font-style: italic; text-decoration: none; background: none; }
+dl { margin: 0; display: grid; grid-template-columns: 5.5em 1fr; gap: 6px 12px; }
+dt { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 3px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+dd.ref { color: var(--muted); }
+mark { border-radius: 3px; padding: 0 2px; }
+mark.del { background: var(--del-bg); color: var(--del-ink); text-decoration: line-through; }
+mark.ins { background: var(--ins-bg); color: var(--ins-ink); font-weight: 600; }
+.gap { display: inline-block; width: 3px; height: 1.1em; vertical-align: -0.2em; background: var(--muted); opacity: .5; margin: 0 2px; border-radius: 1px; }
+.empty-state { color: var(--muted); font-size: 14px; }
+@media (max-width: 520px) { dl { grid-template-columns: 1fr; } dt { padding-top: 0; } }
+</style>
+<div class="page">
+<header style="display:grid;gap:10px">
+<h1>Transcripts before and after the M4A round trip</h1>
+<p>Voxt's eval set, transcribed from the original WAV clips and again after encoding them as M4A (AAC, about 25 kbps) and decoding them back. Only clips whose transcript changed are listed. The error rates ignore fillers, punctuation and case.</p></header>
+<div class="wrap"><table class="sum"><thead><tr><th>Model</th><th>WAV</th><th>M4A</th><th>Clips changed</th><th>Score worse</th><th>Score better</th><th>Score same</th></tr></thead><tbody>
+<tr><td>MOSS-Transcribe-Diarize</td><td class=num>3.9%</td><td class=num>4.2%</td><td class=num>10 of 31</td><td class=num>3</td><td class=num>1</td><td class=num>6</td></tr>
+<tr><td>Qwen3-ASR 1.7B + DFlash</td><td class=num>3.1%</td><td class=num>3.1%</td><td class=num>8 of 31</td><td class=num>1</td><td class=num>1</td><td class=num>6</td></tr>
+</tbody></table></div>
+<div class="controls"><div class="tabs" role="group" aria-label="Model"><button type="button" id="tab-all" data-model="all" aria-pressed="true">Both models</button>
+<button type="button" id="tab-0" data-model="MTD" aria-pressed="false">MOSS-Transcribe-Diarize</button>
+<button type="button" id="tab-1" data-model="qwen3-1.7B-8bit+dflash" aria-pressed="false">Qwen3-ASR 1.7B + DFlash</button>
+</div><label><input type="checkbox" id="scored-only"> Only clips whose score changed</label></div>
+<div class="legend"><span><mark class="del">WAV only</mark></span><span><mark class="ins">M4A only</mark></span><span><span class="gap"></span> the other side has text here</span></div>
+<section class="model" data-model="MTD"><div class="model-head"><h2>MOSS-Transcribe-Diarize</h2><span class="num">3.9% → 4.2%</span></div>
+<article data-verdict="same"><div class="head"><span class="clip">dict-4</span><span class="badge same">same score</span><span class="score num">14.3% → 14.3%</span></div><div class="chips"><span class="chip"><span class="a">输</span>→<span class="b">属</span></span></div><dl><dt>Reference</dt><dd class="ref">用 SGLang 部署新的模型，再接到 VoxtNew 里面。</dd><dt>WAV</dt><dd>用 SGLang 注<mark class="del">输</mark>新的模型再接到 VoxtNew 里面。</dd><dt>M4A</dt><dd>用 SGLang 注<mark class="ins">属</mark>新的模型再接到 VoxtNew 里面。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">dict-5</span><span class="badge same">same score</span><span class="score num">12.5% → 12.5%</span></div><div class="chips"><span class="chip minor"><span class="a">VoxtNew</span>→<span class="b">Voxtnew</span></span></div><dl><dt>Reference</dt><dd class="ref">Auralink and VoxtNew share the same prompt composer.</dd><dt>WAV</dt><dd>or Auralink and <mark class="del">VoxtNew</mark> share the same prompt composer?</dd><dt>M4A</dt><dd>or Auralink and <mark class="ins">Voxtnew</mark> share the same prompt composer?</dd></dl></article>
+<article data-verdict="worse"><div class="head"><span class="clip">dict2-1</span><span class="badge worse">worse</span><span class="score num">0.0% → 8.3%</span></div><div class="chips"><span class="chip"><span class="a">版</span>→<span class="b">板</span></span><span class="chip"><span class="a">版</span>→<span class="b">板</span></span></div><dl><dt>Reference</dt><dd class="ref">这个 Voxt 要有它自己的发版标识，避免被其他的发版影响到。</dd><dt>WAV</dt><dd>这个 Voxt要有它自己的发<mark class="del">版</mark>标识，避免被其他的发<mark class="del">版</mark>影响到。</dd><dt>M4A</dt><dd>这个 Voxt要有它自己的发<mark class="ins">板</mark>标识，避免被其他的发<mark class="ins">板</mark>影响到。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">dict2-3</span><span class="badge same">same score</span><span class="score num">50.0% → 50.0%</span></div><div class="chips"><span class="chip"><span class="a">阿米</span>→<span class="b">安妮</span></span></div><dl><dt>Reference</dt><dd class="ref">我们用 Omni。</dd><dt>WAV</dt><dd>我们用<mark class="del">阿米</mark>。</dd><dt>M4A</dt><dd>我们用<mark class="ins">安妮</mark>。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">dict2-8</span><span class="badge same">same score</span><span class="score num">0.0% → 0.0%</span></div><div class="chips"><span class="chip minor"><span class="a empty">nothing</span>→<span class="b">。</span></span></div><dl><dt>Reference</dt><dd class="ref">周芷若说欧阳明远下周回来。</dd><dt>WAV</dt><dd>周芷若说欧阳明远下周回来<span class="gap" title="added in M4A"></span></dd><dt>M4A</dt><dd>周芷若说欧阳明远下周回来<mark class="ins">。</mark></dd></dl></article>
+<article data-verdict="worse"><div class="head"><span class="clip">en-2</span><span class="badge worse">worse</span><span class="score num">0.0% → 9.1%</span></div><div class="chips"><span class="chip minor"><span class="a">Friday.</span>→<span class="b">Friday?</span></span><span class="chip"><span class="a">wait</span>→<span class="b">way</span></span><span class="chip minor"><span class="a">morning.</span>→<span class="b">morning!</span></span></div><dl><dt>Reference</dt><dd class="ref">Let&#x27;s ship the release on Friday, no wait, on Thursday morning.</dd><dt>WAV</dt><dd>Let&#x27;s ship the release on <mark class="del">Friday.</mark> No <mark class="del">wait</mark>, on Thursday <mark class="del">morning.</mark></dd><dt>M4A</dt><dd>Let&#x27;s ship the release on <mark class="ins">Friday?</mark> No <mark class="ins">way</mark>, on Thursday <mark class="ins">morning!</mark></dd></dl></article>
+<article data-verdict="better"><div class="head"><span class="clip">en-3</span><span class="badge better">better</span><span class="score num">7.7% → 0.0%</span></div><div class="chips"><span class="chip"><span class="a">9:00</span>→<span class="b">nine</span></span></div><dl><dt>Reference</dt><dd class="ref">Please remind me to call the dentist tomorrow at nine in the morning.</dd><dt>WAV</dt><dd>Please remind me to call the dentist tomorrow at <mark class="del">9:00</mark> in the morning.</dd><dt>M4A</dt><dd>Please remind me to call the dentist tomorrow at <mark class="ins">nine</mark> in the morning.</dd></dl></article>
+<article data-verdict="worse"><div class="head"><span class="clip">long-all</span><span class="badge worse">worse</span><span class="score num">2.5% → 2.9%</span></div><div class="chips"><span class="chip"><span class="a">wait</span>→<span class="b">way</span></span></div><dl><dt>Reference</dt><dd class="ref">So um, the first thing is we need to update the docs, and uh, then we should fix the login bug. 嗯，那个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。Let&#x27;s ship the release on Friday, no wait, on Thursday morning. 今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。Please remind me to call the dentist tomorrow at nine in the morning. Please open the ActNow dashboard and check the Silero settings. 帮我订一张明天去上海的机票，呃，不是上海，是杭州，上午的航班。The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Auralink and VoxtNew share the same prompt composer. 我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行，啊不对，周四之前。VoxtNew 的新版本用 MLX 在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd><dt>WAV</dt><dd>So, um, the first thing is, we need to update the docs and, uh, then we should fix the login bug.嗯，这个，我们下周二，呃，不对，下周三下午三点开个会，讨论一下预算。Let&#x27;s ship the release on Friday. No <mark class="del">wait</mark>, on Thursday morning.今天下午我们review一下这个PR，然后把那个bug修掉。Please remind me to call the dentist tomorrow at nine in the morning. Please open the ActNow dashboard and check the Silero settings.帮我订一张明天去上海的机票。不，不是上海，是杭州，呃，上午的航班。The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Or Auralink and VoxtNew share the same prompt composer? 我们的服务用Kubernetes部署，CPU占用太高了，需要scale out。 I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行。哦不对，周四之前。 VoxtNew的新版本用MLX在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd><dt>M4A</dt><dd>So, um, the first thing is, we need to update the docs and, uh, then we should fix the login bug.嗯，这个，我们下周二，呃，不对，下周三下午三点开个会，讨论一下预算。Let&#x27;s ship the release on Friday. No <mark class="ins">way</mark>, on Thursday morning.今天下午我们review一下这个PR，然后把那个bug修掉。Please remind me to call the dentist tomorrow at nine in the morning. Please open the ActNow dashboard and check the Silero settings.帮我订一张明天去上海的机票。不，不是上海，是杭州，呃，上午的航班。The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Or Auralink and VoxtNew share the same prompt composer? 我们的服务用Kubernetes部署，CPU占用太高了，需要scale out。 I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行。哦不对，周四之前。 VoxtNew的新版本用MLX在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">long-zh</span><span class="badge same">same score</span><span class="score num">4.0% → 4.0%</span></div><div class="chips"><span class="chip"><span class="a">呃，</span>→<span class="b">是</span></span><span class="chip"><span class="a">Long</span>→<span class="b">Lon</span></span><span class="chip"><span class="a">塑</span>→<span class="b">署</span></span></div><dl><dt>Reference</dt><dd class="ref">嗯，那个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。帮我订一张明天去上海的机票，呃，不是上海，是杭州，上午的航班。VoxtNew 的新版本用 MLX 在本地跑语音模型。就是说，这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个 feature 的 deadline 是下周一，记得更新一下 roadmap。那个报告的话，嗯，周五之前发给我就行，啊不对，周四之前。我们把 AudioSmith 和 Pixcall 的界面统一一下。我刚才说的数字是三百，呃，三百五十个用户，然后，然后下个月再看。我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我 schedule 一个 meeting，嗯，跟 design team 过一下新的 UI。用 SGLang 部署新的模型，再接到 VoxtNew 里面。</dd><dt>WAV</dt><dd>嗯，这个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。今天下午我们review一下这个PR，然后把那个bug修掉。帮我订一张明天去上海的机票。不是上海，是杭州，<mark class="del">呃，</mark>上午的航班。VoxtNew的新版本用MLX在本地跑语音模型。就是说，这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个feature的deadline是下周一，记得更新一下roadmap。那个报告的话，嗯，周五之前发给我就行，哦不对，周四之前。我们把AudioSmith和Pixcall的界面统一一下。我刚才说的数字是三百，三百五十个用户，然后，然后下个月再看。我们的服务用Kubernetes部署，CPU占用太高了，需要scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我schedule一个meeting，嗯，跟design team过一下新的UI。用SG-<mark class="del">Long</mark>注<mark class="del">塑</mark>新的模型，再接到VoxtNew里面。</dd><dt>M4A</dt><dd>嗯，这个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。今天下午我们review一下这个PR，然后把那个bug修掉。帮我订一张明天去上海的机票。不是上海，是杭州，<mark class="ins">是</mark>上午的航班。VoxtNew的新版本用MLX在本地跑语音模型。就是说，这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个feature的deadline是下周一，记得更新一下roadmap。那个报告的话，嗯，周五之前发给我就行，哦不对，周四之前。我们把AudioSmith和Pixcall的界面统一一下。我刚才说的数字是三百，三百五十个用户，然后，然后下个月再看。我们的服务用Kubernetes部署，CPU占用太高了，需要scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我schedule一个meeting，嗯，跟design team过一下新的UI。用SG-<mark class="ins">Lon</mark>注<mark class="ins">署</mark>新的模型，再接到VoxtNew里面。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">zh-filler-4</span><span class="badge same">same score</span><span class="score num">4.8% → 4.8%</span></div><div class="chips"><span class="chip minor"><span class="a">。</span>→<span class="b">，</span></span></div><dl><dt>Reference</dt><dd class="ref">那个报告的话，嗯，周五之前发给我就行，啊不对，周四之前。</dd><dt>WAV</dt><dd>那个报告的话，嗯，周五之前发给我就行<mark class="del">。</mark>哦不对，周四之前。</dd><dt>M4A</dt><dd>那个报告的话，嗯，周五之前发给我就行<mark class="ins">，</mark>哦不对，周四之前。</dd></dl></article>
+<p class="empty-state" hidden>No clip of this model changed its score.</p></section>
+<section class="model" data-model="qwen3-1.7B-8bit+dflash"><div class="model-head"><h2>Qwen3-ASR 1.7B + DFlash</h2><span class="num">3.1% → 3.1%</span></div>
+<article data-verdict="better"><div class="head"><span class="clip">dict2-1</span><span class="badge better">better</span><span class="score num">4.2% → 0.0%</span></div><div class="chips"><span class="chip"><span class="a">Vox</span>→<span class="b">Voxt</span></span></div><dl><dt>Reference</dt><dd class="ref">这个 Voxt 要有它自己的发版标识，避免被其他的发版影响到。</dd><dt>WAV</dt><dd>这个 <mark class="del">Vox</mark> 要有它自己的发版标识，避免被其他的发版影响到。</dd><dt>M4A</dt><dd>这个<mark class="ins">Voxt</mark>要有它自己的发版标识，避免被其他的发版影响到。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">dict2-2</span><span class="badge same">same score</span><span class="score num">13.3% → 13.3%</span></div><div class="chips"><span class="chip minor"><span class="a">，</span>→<span class="b empty">nothing</span></span></div><dl><dt>Reference</dt><dd class="ref">最后把这个改动合并进 SGLang 的 Omni 仓库。</dd><dt>WAV</dt><dd>最后<mark class="del">，</mark>把这个改动合并进 SGLang 的奥米仓库。</dd><dt>M4A</dt><dd>最后<span class="gap" title="dropped in M4A"></span>把这个改动合并进 SGLang 的奥米仓库。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">dict2-6</span><span class="badge same">same score</span><span class="score num">0.0% → 0.0%</span></div><div class="chips"><span class="chip minor"><span class="a">：</span>→<span class="b">，</span></span></div><dl><dt>Reference</dt><dd class="ref">我说三个词：Voxt，Omni，SGLang。</dd><dt>WAV</dt><dd>我说三个词<mark class="del">：</mark>Voxt, Omni, SGLang。</dd><dt>M4A</dt><dd>我说三个词<mark class="ins">，</mark>Voxt, Omni, SGLang。</dd></dl></article>
+<article data-verdict="worse"><div class="head"><span class="clip">long-all</span><span class="badge worse">worse</span><span class="score num">2.9% → 3.4%</span></div><div class="chips"><span class="chip"><span class="a">uh,</span>→<span class="b empty">nothing</span></span><span class="chip minor"><span class="a empty">nothing</span>→<span class="b">，</span></span><span class="chip"><span class="a">呃</span>→<span class="b">不</span></span></div><dl><dt>Reference</dt><dd class="ref">So um, the first thing is we need to update the docs, and uh, then we should fix the login bug. 嗯，那个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。Let&#x27;s ship the release on Friday, no wait, on Thursday morning. 今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。Please remind me to call the dentist tomorrow at nine in the morning. Please open the ActNow dashboard and check the Silero settings. 帮我订一张明天去上海的机票，呃，不是上海，是杭州，上午的航班。The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Auralink and VoxtNew share the same prompt composer. 我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行，啊不对，周四之前。VoxtNew 的新版本用 MLX 在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd><dt>WAV</dt><dd>So, um, the first thing is we need to update the docs, and <mark class="del">uh,</mark> then we should fix the login bug. 嗯，那个<span class="gap" title="added in M4A"></span>我们下周二，呃，不对，下周三下午三点开个会，讨论一下预算。 Let&#x27;s ship the release on Friday. No, wait, on Thursday morning. 今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。 Please remind me to call the dentist tomorrow at nine in the morning. Please open the Act Now dashboard and check the Silero settings. 帮我订一张明天去上海的机票。<mark class="del">呃</mark>，不是上海，是杭州，呃，上午的航班。 The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Or Link and VoxNew share the same prompt composer. 我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out. I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行。哦，不对，周四之前。 VoxNew 的新版本用 MLX 在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd><dt>M4A</dt><dd>So, um, the first thing is we need to update the docs, and<span class="gap" title="dropped in M4A"></span> then we should fix the login bug. 嗯，那个<mark class="ins">，</mark>我们下周二，呃，不对，下周三下午三点开个会，讨论一下预算。 Let&#x27;s ship the release on Friday. No, wait, on Thursday morning. 今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。 Please remind me to call the dentist tomorrow at nine in the morning. Please open the Act Now dashboard and check the Silero settings. 帮我订一张明天去上海的机票。<mark class="ins">不</mark>，不是上海，是杭州，呃，上午的航班。 The quarterly revenue grew by twelve percent compared to last year, which is better than we expected. Or Link and VoxNew share the same prompt composer. 我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out. I think, you know, we should probably move the meeting to next week. 那个报告的话，嗯，周五之前发给我就行。哦，不对，周四之前。 VoxNew 的新版本用 MLX 在本地跑语音模型。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">long-zh</span><span class="badge same">same score</span><span class="score num">1.6% → 1.6%</span></div><div class="chips"><span class="chip minor"><span class="a">，</span>→<span class="b empty">nothing</span></span><span class="chip minor"><span class="a">，</span>→<span class="b empty">nothing</span></span></div><dl><dt>Reference</dt><dd class="ref">嗯，那个，我们下周二，呃不对，下周三下午三点开个会，讨论一下预算。今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。帮我订一张明天去上海的机票，呃，不是上海，是杭州，上午的航班。VoxtNew 的新版本用 MLX 在本地跑语音模型。就是说，这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个 feature 的 deadline 是下周一，记得更新一下 roadmap。那个报告的话，嗯，周五之前发给我就行，啊不对，周四之前。我们把 AudioSmith 和 Pixcall 的界面统一一下。我刚才说的数字是三百，呃，三百五十个用户，然后，然后下个月再看。我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我 schedule 一个 meeting，嗯，跟 design team 过一下新的 UI。用 SGLang 部署新的模型，再接到 VoxtNew 里面。</dd><dt>WAV</dt><dd>嗯，那个我们下周二，呃不对，下周三下午三点开个会<mark class="del">，</mark>讨论一下预算。今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。帮我订一张明天去上海的机票。不，不是上海，是杭州。呃，上午的航班。VoxtNew 的新版本用 MLX 在本地跑语音模型。就是说这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个 feature 的 deadline 是下周一，记得更新一下 roadmap。那个报告的话，嗯，周五之前发给我就行。哦不对，周四之前。我们把 AudioSmith 和 Pixcall 的界面统一一下。我刚才说的数字是三百，三百五十个用户，然后<mark class="del">，</mark>然后下个月再看。我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我 schedule 一个 meeting，嗯，跟 design team 过一下新的 UI。用 SGLang 注入新的模型，再接到 VoxtNew 里面。</dd><dt>M4A</dt><dd>嗯，那个我们下周二，呃不对，下周三下午三点开个会<span class="gap" title="dropped in M4A"></span>讨论一下预算。今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。帮我订一张明天去上海的机票。不，不是上海，是杭州。呃，上午的航班。VoxtNew 的新版本用 MLX 在本地跑语音模型。就是说这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。这个 feature 的 deadline 是下周一，记得更新一下 roadmap。那个报告的话，嗯，周五之前发给我就行。哦不对，周四之前。我们把 AudioSmith 和 Pixcall 的界面统一一下。我刚才说的数字是三百，三百五十个用户，然后<span class="gap" title="dropped in M4A"></span>然后下个月再看。我们的服务用 Kubernetes 部署，CPU 占用太高了，需要 scale out。今天的天气很好，我们下午去公园散步，晚上一起吃饭吧。帮我 schedule 一个 meeting，嗯，跟 design team 过一下新的 UI。用 SGLang 注入新的模型，再接到 VoxtNew 里面。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">mix-1</span><span class="badge same">same score</span><span class="score num">10.0% → 10.0%</span></div><div class="chips"><span class="chip minor"><span class="a">P R</span>→<span class="b">PR</span></span></div><dl><dt>Reference</dt><dd class="ref">今天下午我们 review 一下这个 PR，然后把那个 bug 修掉。</dd><dt>WAV</dt><dd>今天下午，我们 review 一下这个 <mark class="del">P R</mark>，然后把那个 bug 修掉。</dd><dt>M4A</dt><dd>今天下午，我们review一下这个<mark class="ins">PR</mark>，然后把那个bug修掉。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">zh-filler-2</span><span class="badge same">same score</span><span class="score num">4.0% → 4.0%</span></div><div class="chips"><span class="chip minor"><span class="a">，</span>→<span class="b empty">nothing</span></span><span class="chip minor"><span class="a">。</span>→<span class="b">，</span></span></div><dl><dt>Reference</dt><dd class="ref">帮我订一张明天去上海的机票，呃，不是上海，是杭州，上午的航班。</dd><dt>WAV</dt><dd>帮我订一张明天去上海的机票，不<mark class="del">，</mark>不是上海，是杭州<mark class="del">。</mark>呃，上午的航班。</dd><dt>M4A</dt><dd>帮我订一张明天去上海的机票，不<span class="gap" title="dropped in M4A"></span>不是上海，是杭州<mark class="ins">，</mark>呃，上午的航班。</dd></dl></article>
+<article data-verdict="same"><div class="head"><span class="clip">zh-filler-3</span><span class="badge same">same score</span><span class="score num">0.0% → 0.0%</span></div><div class="chips"><span class="chip minor"><span class="a">，</span>→<span class="b empty">nothing</span></span></div><dl><dt>Reference</dt><dd class="ref">就是说，这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。</dd><dt>WAV</dt><dd>就是说<mark class="del">，</mark>这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。</dd><dt>M4A</dt><dd>就是说<span class="gap" title="dropped in M4A"></span>这个方案呢，嗯，我觉得还是要再改一下，先把成本算清楚。</dd></dl></article>
+<p class="empty-state" hidden>No clip of this model changed its score.</p></section>
+</div><script>
+const tabs = document.querySelectorAll('.tabs button');
+const models = document.querySelectorAll('section.model');
+const scoredOnly = document.getElementById('scored-only');
+function apply() {
+  const want = document.querySelector('.tabs button[aria-pressed="true"]').dataset.model;
+  models.forEach(s => {
+    s.hidden = want !== 'all' && s.dataset.model !== want;
+    let shown = 0;
+    s.querySelectorAll('article').forEach(a => {
+      a.hidden = scoredOnly.checked && a.dataset.verdict === 'same';
+      if (!a.hidden) shown++;
+    });
+    s.querySelector('.empty-state').hidden = shown > 0;
+  });
+}
+tabs.forEach(b => b.addEventListener('click', () => {
+  tabs.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  apply();
+}));
+scoredOnly.addEventListener('change', apply);
+apply();
+</script>
