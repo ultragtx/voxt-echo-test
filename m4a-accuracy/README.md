@@ -20,7 +20,7 @@ Error rate (fillers, punctuation and case aside):
 | Qwen3-ASR 1.7B 8-bit + DFlash | 3.1% | 3.1% |
 | MOSS-Transcribe-Diarize | 3.9% | 4.2% |
 
-[diff.html](https://htmlpreview.github.io/?https://github.com/ultragtx/voxt-echo-test/blob/main/m4a-accuracy/diff.html) shows every transcript that changed, the WAV's and the M4A's side by side with the changes marked ([diff.md](diff.md) as plain text).
+[diff.html](https://ultragtx.github.io/voxt-echo-test/m4a-accuracy/diff.html) shows every transcript that changed, the WAV's and the M4A's side by side with the changes marked ([diff.md](diff.md) as plain text).
 
 - **Qwen3-ASR** changed 8 of 31 clips, mostly punctuation. Of the words, two got better (`Vox` → `Voxt`, `P R` → `PR`) and a few filler and short words moved in the long clips.
 - **MOSS-Transcribe-Diarize** changed 10 of 31. Three are only punctuation or case. Of the words:
