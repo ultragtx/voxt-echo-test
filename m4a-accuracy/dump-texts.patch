@@ -1,0 +1,28 @@
+diff --git a/Voxt/eval_mtd_test.go b/Voxt/eval_mtd_test.go
+index 3e4ee941b..f608ef864 100644
+--- a/Voxt/eval_mtd_test.go
++++ b/Voxt/eval_mtd_test.go
+@@ -20,6 +20,7 @@ package main
+ 
+ import (
+ 	"context"
++	"encoding/json"
+ 	"fmt"
+ 	"os"
+ 	"os/exec"
+@@ -180,6 +181,15 @@ func TestEvalMTD(t *testing.T) {
+ 	}
+ 	fmt.Fprintf(&md, "\n## Times\n\nEach request's time is the median of %d repeats; the load average is the range of the 1-minute average read before every request (sysctl vm.loadavg). The peak footprint is the server process's largest physical footprint over the whole run (poll every 0.5 s), the weights included.\n\n%s", mtdRounds, times.String())
+ 	md.WriteString(mtdDraftIdentity(t, texts))
++	if e.out != "" {
++		refs := map[string]string{}
++		for _, c := range clips {
++			refs[c.ID] = c.Text
++		}
++		b, _ := json.MarshalIndent(map[string]any{"refs": refs, "texts": texts}, "", "  ")
++		os.MkdirAll(e.out, 0o755)
++		os.WriteFile(filepath.Join(e.out, "texts.json"), b, 0o644)
++	}
+ 	e.report(t, "mtd.md", md.String())
+ }
+ 

@@ -57,3 +57,7 @@ It prints how much later each chirp is in `mic.wav` than in `system.wav`. Aligne
 | `aligned-chirps-pause-mode` | the same | chirps, with a pause and Meeting → Recording → Meeting | 1.6–1.8 ms; `system.wav` is silent while in Recording |
 
 1.7 ms is the sound's way from the speakers to the microphone.
+
+## M4A accuracy
+
+[m4a-accuracy/](m4a-accuracy/) measures what keeping meeting recordings as M4A (AAC) costs Voxt's final-pass models: the eval set's error rate on WAV and after an M4A round trip, with every transcript that changed.
