@@ -1,6 +1,6 @@
 # Power-saving meetings eval
 
-**Report:** [ultragtx.github.io/voxt-echo-test/ane-eval/report.html](https://ultragtx.github.io/voxt-echo-test/ane-eval/report.html) (in Chinese): model compute, accuracy offline and live, and the synthetic set's numbers on one page.
+**Report:** [English](https://ultragtx.github.io/voxt-echo-test/ane-eval/report.en.html) · [中文](https://ultragtx.github.io/voxt-echo-test/ane-eval/report.html): model compute, power, accuracy offline and live, and the synthetic set's numbers on one page.
 
 Measures Voxt's power-saving meetings (Cohere Transcribe 2 on the Neural Engine, in `voxtnew-ane`) on Voxt's own eval set, `Voxt/testdata/eval`. The set has 29 synthesised clips in five voices, in Chinese, English and both mixed, and the two long clips Voxt joins from them. Every number comes in two kinds:
 

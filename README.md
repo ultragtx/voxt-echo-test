@@ -64,4 +64,4 @@ It prints how much later each chirp is in `mic.wav` than in `system.wav`. Aligne
 
 ## Power-saving meetings
 
-[ane-eval/](ane-eval/) measures Voxt's power-saving meetings (Cohere Transcribe 2 on the Neural Engine, with Silero and Nemotron 3) on Voxt's own eval set and on two 10-minute real recordings, against Qwen3-ASR. It reports error rates, speaker labels, model compute time and Neural Engine load, offline and live at real time. [The report](https://ultragtx.github.io/voxt-echo-test/ane-eval/report.html) puts the results on one page.
+[ane-eval/](ane-eval/) measures Voxt's power-saving meetings (Cohere Transcribe 2 on the Neural Engine, with Silero and Nemotron 3) on Voxt's own eval set and on two 10-minute real recordings, against Qwen3-ASR. It reports error rates, speaker labels, model compute time and Neural Engine load, offline and live at real time. [The report](https://ultragtx.github.io/voxt-echo-test/ane-eval/report.en.html) puts the results on one page.

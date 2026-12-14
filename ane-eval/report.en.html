@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Power-saving meeting mode evaluation</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dde1e7; --grid: #eceff3;
+  --accent: #1f5fa8;
+  --nano: #257de0; --b2: #f47230; --qwen: #00b894;
+  --sans: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c; --grid: #242a33;
+    --accent: #79aef0;
+    --nano: #338ced; --b2: #e76624; --qwen: #00a888;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12151a; --surface: #1a1e25; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c323c; --grid: #242a33;
+  --accent: #79aef0;
+  --nano: #338ced; --b2: #e76624; --qwen: #00a888;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 980px; margin: 0 auto; padding-block: 32px 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+h1 { font-size: 28px; line-height: 1.25; margin: 0; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0; }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 0; max-width: 70ch; }
+.muted { color: var(--muted); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+header { display: grid; gap: 10px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.takeaways { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+.takeaways b { font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; }
+.tile .k { font-size: 13px; color: var(--muted); }
+.tile .v { font-family: var(--mono); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .s { font-size: 13px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); align-items: center; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.ring { background: var(--surface) !important; border: 2px solid; border-radius: 50%; }
+.sw.dot { border-radius: 50%; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--sans); font-size: 12px; fill: var(--muted); }
+.chart text.val { font-family: var(--mono); fill: var(--ink); }
+.chart text.lab { fill: var(--ink); font-size: 13px; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--line); stroke-width: 1; }
+.chart .hit { fill: transparent; cursor: default; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.45;
+  padding: 6px 9px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 2; }
+details { font-size: 14px; }
+summary { cursor: pointer; color: var(--accent); }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+.tbl { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.note { font-size: 13px; color: var(--muted); max-width: 76ch; }
+.callout { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; display: grid; gap: 6px; max-width: 76ch; }
+code { font-family: var(--mono); font-size: 0.92em; }
+a { color: var(--accent); }
+</style>
+
+<div class="page">
+<header>
+  <h1>Power-saving meeting mode: Cohere Transcribe 2 on ANE vs. Qwen3-ASR</h1>
+  <p class="muted">Rough usability check for Voxt's power-saving meeting mode (<code>voxtnew-ane</code>: Cohere Nano / 2B, CPU Silero, Nemotron 3), offline and live. One run per system per recording on one Mac—not a formal benchmark.</p>
+  <div class="meta">
+    <span>2026-12-14</span><span>Apple M1 Max, macOS 27.2.1</span>
+    <span>Voxt <code>voxt-ane-4-onetrack</code> d68923f73</span>
+    <span>Scripts: <a href="https://github.com/ultragtx/voxt-echo-test/tree/main/ane-eval">ane-eval/</a></span>
+      <span><a href="report.html">中文</a></span>
+  </div>
+</header>
+
+<section>
+  <h2>Takeaways</h2>
+  <ul class="takeaways">
+    <li><b>Much lower power.</b> Live accelerator draw is 0.33 W (Nano) and 0.76 W (2B) on ANE vs. 7.49 W on GPU for the Qwen3-ASR track alone with the GPU clock held (10–22× less). Whole-Mac draw is ~5 W vs. ~14.5 W (~9 Wh saved per hour).</li>
+    <li><b>Fast enough for live use.</b> Median compute per sentence (6.1 s clip): Nano 0.20 s, Qwen 0.24 s, 2B 0.40 s (15× real-time).</li>
+    <li><b>2B beats Nano by 3–4 points on real Chinese meetings.</b> Live 2B CER is 8.5%, beating Qwen's live text (9.5%). Qwen offline is lowest at 5.4% and replaces live text after GPU meetings.</li>
+    <li><b>English accuracy is within 1.5 points across all three models.</b></li>
+    <li><b>Cohere live stays within 1.3 points of offline.</b> Both models ran 10 min continuously with no drift or stalls.</li>
+    <li><b>Speakers:</b> Found all 5 speakers on the real meeting (cpCER within 1 point of CER). Synthetic meeting hit 100% "me" precision and found all 8 of the local user's turns.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>1. Compute latency</h2>
+  <p class="muted">All three systems transcribed the same 209 sentences from live Nano cuts on the real recordings (0.5–10 s, median 6.1 s). Each timing runs audio-in to text-out including Silero (<code>voxtnew-ane file</code> on ANE vs. warm <code>Transcribe</code> on Qwen), isolating compute from segmentation.</p>
+  <div class="card">
+    <div class="legend"><span class="key"><span class="sw" style="background:var(--nano)"></span>Cohere Nano (ANE)</span><span class="key"><span class="sw" style="background:var(--b2)"></span>Cohere 2B (ANE)</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen3-ASR 1.7B (GPU)</span><span class="key">Tick: p90</span></div>
+    <h3>Per-sentence compute, median (ms)</h3>
+    <div class="chart" id="c-compute"></div>
+    <h3>Full 10 min offline pass (s)</h3>
+    <div class="chart" id="c-whole"></div>
+    <details><summary>Data table</summary><div class="wrap tbl"><table>
+      <tr><th>System</th><th class="n">Median / sent.</th><th class="n">p90</th><th class="n">Max</th><th class="n">ZH meeting 10 min</th><th class="n">EN talk 10 min</th></tr>
+      <tr><td>Cohere Nano (ANE)</td><td class="n">204 ms</td><td class="n">328 ms</td><td class="n">614 ms</td><td class="n">21.1 s (28×)</td><td class="n">21.7 s (28×)</td></tr>
+      <tr><td>Cohere 2B (ANE)</td><td class="n">395 ms</td><td class="n">582 ms</td><td class="n">824 ms</td><td class="n">36.8 s (16×)</td><td class="n">40.7 s (15×)</td></tr>
+      <tr><td>Qwen3-ASR 1.7B (GPU)</td><td class="n">239 ms</td><td class="n">355 ms</td><td class="n">434 ms</td><td class="n">25.9 s (23×)</td><td class="n">15.5 s (39×)</td></tr>
+    </table></div></details>
+  </div>
+  <div class="tiles">
+    <div class="tile"><span class="k">Live refresh: Nano</span><span class="v">130 ms</span><span class="s">p90 180 ms · ANE 14–16%</span></div>
+    <div class="tile"><span class="k">Live refresh: 2B</span><span class="v">340 ms</span><span class="s">p90 435 ms · ANE 36–39%</span></div>
+    <div class="tile"><span class="k">Final text after stop</span><span class="v">0.08–0.3 s</span><span class="s">Nano 80–90 ms · 2B 150–290 ms</span></div>
+  </div>
+  <p class="note">Live ANE mode refreshes once per second, re-decoding the open sentence (up to 10 s). Qwen uses Omni's streaming API with a different architecture, so this metric applies to ANE only.</p>
+</section>
+
+<section>
+  <h2>2. Live power</h2>
+  <p class="muted">First 150 s of AISHELL-4 played at real-time speed, averaged over 25–145 s with <code>powermetrics</code> (0.5 s sampling). ANE runs the merged stereo stream (Cohere, CPU Silero, Nemotron 3).</p>
+  <div class="card">
+    <div class="legend"><span class="key"><span class="sw" style="background:var(--nano)"></span>Nano (ANE)</span><span class="key"><span class="sw" style="background:var(--b2)"></span>2B (ANE)</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen3-ASR (GPU)</span></div>
+    <h3>Accelerator power during live recognition (W)</h3>
+    <div class="chart" id="c-power"></div>
+    <h3>Whole-Mac power (W)</h3>
+    <div class="chart" id="c-power-mac"></div>
+    <details><summary>Data table</summary><div class="wrap tbl"><table>
+      <tr><th>System</th><th class="n">Neural Engine</th><th class="n">GPU</th><th class="n">CPU</th><th class="n">Whole Mac</th></tr>
+      <tr><td>Cohere Nano (ANE)</td><td class="n">0.33 W</td><td class="n">0.21 W</td><td class="n">4.41 W</td><td class="n">4.95 W</td></tr>
+      <tr><td>Cohere 2B (ANE)</td><td class="n">0.76 W</td><td class="n">0.23 W</td><td class="n">4.42 W</td><td class="n">5.41 W</td></tr>
+      <tr><td>Qwen3-ASR 1.7B (GPU, track alone)</td><td class="n">0 W</td><td class="n">7.49 W</td><td class="n">7.00 W</td><td class="n">14.49 W</td></tr>
+      <tr><td>Idle (before / after)</td><td class="n">0 W</td><td class="n">0.24 / 0.35 W</td><td class="n">6.27 / 6.31 W</td><td class="n">6.50 / 6.66 W</td></tr>
+    </table></div></details>
+  </div>
+  <p class="note"><b>Qwen scope:</b> 7.49 W is the Qwen3-ASR recognition track alone in a harness with the GPU clock held (as Voxt's runtime holds it). It is not a whole Voxt meeting in Qwen mode, which may also run other GPU work such as Silero's server or a local LLM.</p>
+  <p class="note"><b>CPU noise:</b> GPU and Neural Engine readings were steady. CPU draw swung between 2.6 W and 11.8 W across 30 s windows from background tasks, so whole-Mac totals are approximate. Idle CPU read higher than the ANE runs and cannot be subtracted for an "above idle" delta.</p>
+</section>
+
+<section>
+  <h2>3. Real recordings: offline vs. live accuracy</h2>
+  <p class="muted">First 10 min of two recordings from <code>zhaochenyang20</code>'s timestamped Hugging Face eval set: a 5-speaker far-field Chinese meeting (AISHELL-4) and a 4-speaker English talk (googletime). Scored with Voxt's CER (Chinese) and WER (English). Live runs feed 100 ms chunks at real-time speed.</p>
+  <div class="card">
+    <div class="legend"><span class="key"><span class="sw dot" style="background:var(--muted)"></span>Offline</span><span class="key"><span class="sw ring" style="border-color:var(--muted)"></span>Live</span><span class="key"><span class="sw" style="background:var(--nano)"></span>Nano</span><span class="key"><span class="sw" style="background:var(--b2)"></span>2B</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen</span></div>
+    <h3>Error rate (%, lower is better)</h3>
+    <div class="chart" id="c-acc"></div>
+    <details><summary>Data table</summary><div class="wrap tbl"><table>
+      <tr><th>Recording</th><th>System</th><th class="n">Offline</th><th class="n">Live</th><th class="n">Live cpCER</th><th class="n">Speakers (found / actual)</th></tr>
+      <tr><td>Chinese meeting</td><td>Cohere Nano</td><td class="n">11.9%</td><td class="n">12.0%</td><td class="n">11.8%</td><td class="n">5 / 5</td></tr>
+      <tr><td>Chinese meeting</td><td>Cohere 2B</td><td class="n">7.9%</td><td class="n">8.5%</td><td class="n">8.5%</td><td class="n">5 / 5</td></tr>
+      <tr><td>Chinese meeting</td><td>Qwen3-ASR 1.7B</td><td class="n">5.4%</td><td class="n">9.5%</td><td class="n">—</td><td class="n">—</td></tr>
+      <tr><td>English talk</td><td>Cohere Nano</td><td class="n">10.2%</td><td class="n">11.5%</td><td class="n">13.1%</td><td class="n">4 / 4</td></tr>
+      <tr><td>English talk</td><td>Cohere 2B</td><td class="n">10.1%</td><td class="n">11.3%</td><td class="n">13.0%</td><td class="n">5 / 4</td></tr>
+      <tr><td>English talk</td><td>Qwen3-ASR 1.7B</td><td class="n">9.8%</td><td class="n">11.1%</td><td class="n">—</td><td class="n">—</td></tr>
+    </table></div></details>
+  </div>
+  <p class="note">Live ANE uses the merged stereo stream (CPU Silero + Nemotron 3 diarization) with the recording on system audio and a silent mic. Live Qwen uses Voxt's <code>meeting.Live</code>. Qwen diarization runs post-meeting via MOSS-TD and was not run here, so no cpCER is listed.</p>
+</section>
+
+<section>
+  <h2>4. Voxt synthetic eval set</h2>
+  <p class="muted"><code>Voxt/testdata/eval</code>: 29 TTS clips (5 voices, 1.6–10 s each) plus two ~100 s stitched tracks. From these we built a 191 s stereo meeting with 4 remote voices on system audio and Vivian as "me" on the mic, tested with headphones (no echo) and speakers (0.3 echo, 2 ms delay). Short set for sanity checks only.</p>
+  <div class="card">
+    <h3>Short clips, offline error rate</h3>
+    <div class="wrap tbl"><table>
+      <tr><th>Model</th><th class="n">zh-filler</th><th class="n">zh-plain</th><th class="n">en</th><th class="n">mix</th><th class="n">dict</th><th class="n">dict2</th><th class="n">Overall</th></tr>
+      <tr><td>Nano</td><td class="n">4.2%</td><td class="n">0.0%</td><td class="n">1.4%</td><td class="n">11.4%</td><td class="n">15.3%</td><td class="n">13.2%</td><td class="n">8.3%</td></tr>
+      <tr><td>2B</td><td class="n">3.4%</td><td class="n">0.0%</td><td class="n">0.0%</td><td class="n">11.4%</td><td class="n">13.6%</td><td class="n">17.5%</td><td class="n">8.8%</td></tr>
+    </table></div>
+    <p class="note">Most errors are custom dictionary terms (VoxtNew, SGLang, Pixcall, names), since Cohere does not take a dictionary prompt.</p>
+    <h3>Long tracks: offline → live</h3>
+    <div class="wrap tbl"><table>
+      <tr><th>Model</th><th class="n">long-zh (95 s)</th><th class="n">long-all (104 s)</th><th class="n">ANE duty</th></tr>
+      <tr><td>Nano</td><td class="n">7.9% → 8.7%</td><td class="n">6.3% → 5.9%</td><td class="n">8–11%</td></tr>
+      <tr><td>2B</td><td class="n">5.2% → 6.3%</td><td class="n">6.3% → 5.5%</td><td class="n">21–22%</td></tr>
+    </table></div>
+    <h3>Synthetic meeting, live (stereo stream with diarization)</h3>
+    <div class="wrap tbl"><table>
+      <tr><th>Model</th><th>Condition</th><th class="n">CER</th><th class="n">cpCER</th><th class="n">Speakers</th><th class="n">"Me" precision</th><th class="n">Local user's turns found</th><th class="n">ANE duty</th></tr>
+      <tr><td>Nano</td><td>Headphones</td><td class="n">9.6%</td><td class="n">16.0%</td><td class="n">5 / 5</td><td class="n">9 / 9</td><td class="n">8 / 8</td><td class="n">13.0%</td></tr>
+      <tr><td>Nano</td><td>Speaker echo</td><td class="n">9.9%</td><td class="n">13.2%</td><td class="n">5 / 5</td><td class="n">10 / 10</td><td class="n">8 / 8</td><td class="n">12.8%</td></tr>
+      <tr><td>2B</td><td>Headphones</td><td class="n">9.6%</td><td class="n">16.2%</td><td class="n">5 / 5</td><td class="n">9 / 9</td><td class="n">8 / 8</td><td class="n">35.3%</td></tr>
+      <tr><td>2B</td><td>Speaker echo</td><td class="n">9.4%</td><td class="n">12.5%</td><td class="n">5 / 5</td><td class="n">10 / 10</td><td class="n">8 / 8</td><td class="n">36.4%</td></tr>
+    </table></div>
+    <p class="note">In the headphone run, the local user's first turn (10 s) split into two segments and the first half was labeled as a remote speaker, explaining its higher cpCER.</p>
+  </div>
+</section>
+
+<section>
+  <h2>5. Method &amp; reproduction</h2>
+  <ul class="takeaways">
+    <li><b>Offline:</b> Whole clip fed at once. Single-track ANE uses <code>voxtnew-ane file</code>, matching <code>ane.Engine.Transcribe</code> in post-meeting finalization.</li>
+    <li><b>Live:</b> 100 ms chunks fed on wall-clock time to simulate live capture.</li>
+    <li><b>Qwen:</b> <code>qwen_longform_test.go</code> loads Qwen3-ASR 1.7B (8-bit, DFlash draft, Silero) via Voxt's Omni runtime with the GPU clock held (copied into <code>Voxt/app</code> during the run).</li>
+    <li><b>Reproduce:</b> <code>./run.sh</code> (~10 min per model) for synthetic clips, <code>./longform.sh</code> (~1 h) for real recordings, and <code>./power.sh</code> (~12 min, needs <code>sudo</code> for <code>powermetrics</code>). See the <a href="https://github.com/ultragtx/voxt-echo-test/tree/main/ane-eval">README</a>.</li>
+    <li><b>Not measured:</b> This is a rough check: one run per system per recording, on one Mac. Did not cover Qwen + MOSS-TD diarization, multi-run variance, meetings longer than 10 min, whole-meeting Qwen GPU power, or offline final-pass power.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+const SYS = { nano: 'Cohere Nano (ANE)', b2: 'Cohere 2B (ANE)', qwen: 'Qwen3-ASR 1.7B (GPU)' };
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function tipFor(box) {
+  const t = document.createElement('div');
+  t.className = 'tip'; t.hidden = true; box.appendChild(t);
+  return {
+    show(html, x, y) { t.innerHTML = html; t.style.left = x + 'px'; t.style.top = y + 'px'; t.hidden = false; },
+    hide() { t.hidden = true; },
+  };
+}
+// Horizontal bars: rows [{key, label, value, whisker?, tip}], with the value written at the bar's end.
+function bars(id, rows, unit, max, ticks = 4) {
+  const box = document.getElementById(id);
+  const W = 640, labelW = 150, rowH = 30, barH = 14, top = 6, axisH = 22;
+  const H = top + rows.length * rowH + axisH;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }, box);
+  const x = v => labelW + (W - labelW - 70) * v / max;
+  for (let i = 0; i <= ticks; i++) {
+    const v = max * i / ticks, xx = x(v);
+    el('line', { x1: xx, x2: xx, y1: top, y2: H - axisH, class: 'gridline' }, svg);
+    el('text', { x: xx, y: H - 6, 'text-anchor': 'middle' }, svg).textContent = Math.round(v) + (i === ticks ? ' ' + unit : '');
+  }
+  el('line', { x1: labelW, x2: labelW, y1: top, y2: H - axisH, class: 'axis' }, svg);
+  const tip = tipFor(box);
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + (rowH - barH) / 2;
+    el('text', { x: labelW - 8, y: y + barH - 3, 'text-anchor': 'end', class: 'lab' }, svg).textContent = r.label;
+    const w = Math.max(2, x(r.value) - labelW);
+    el('path', { d: `M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h${-(w - 4)} z`, fill: `var(--${r.key})` }, svg);
+    let end = x(r.value);
+    if (r.whisker != null) {
+      const wx = x(r.whisker);
+      el('line', { x1: end, x2: wx, y1: y + barH / 2, y2: y + barH / 2, stroke: `var(--${r.key})`, 'stroke-width': 2 }, svg);
+      el('line', { x1: wx, x2: wx, y1: y + 1, y2: y + barH - 1, stroke: `var(--${r.key})`, 'stroke-width': 2 }, svg);
+      end = wx;
+    }
+    el('text', { x: end + 6, y: y + barH - 3, class: 'val' }, svg).textContent = r.text;
+    const hit = el('rect', { x: 0, y: top + i * rowH, width: W, height: rowH, class: 'hit' }, svg);
+    hit.addEventListener('mousemove', ev => {
+      const b = box.getBoundingClientRect();
+      tip.show(r.tip, ev.clientX - b.left, ev.clientY - b.top);
+    });
+    hit.addEventListener('mouseleave', tip.hide);
+  });
+}
+bars('c-compute', [
+  { key: 'nano', label: 'Nano', value: 204, whisker: 328, text: '204 · p90 328', tip: `${SYS.nano}<br>Median 204 ms · p90 328 ms · max 614 ms` },
+  { key: 'qwen', label: 'Qwen3-ASR', value: 239, whisker: 355, text: '239 · p90 355', tip: `${SYS.qwen}<br>Median 239 ms · p90 355 ms · max 434 ms` },
+  { key: 'b2', label: '2B', value: 395, whisker: 582, text: '395 · p90 582', tip: `${SYS.b2}<br>Median 395 ms · p90 582 ms · max 824 ms` },
+], 'ms', 800);
+bars('c-whole', [
+  { key: 'nano', label: 'Nano · ZH meeting', value: 21.1, text: '21.1 s (28×)', tip: `${SYS.nano}<br>ZH meeting 10 min: 21.1 s, 28× real-time` },
+  { key: 'nano', label: 'Nano · EN talk', value: 21.7, text: '21.7 s (28×)', tip: `${SYS.nano}<br>EN talk 10 min: 21.7 s, 28× real-time` },
+  { key: 'qwen', label: 'Qwen · ZH meeting', value: 25.9, text: '25.9 s (23×)', tip: `${SYS.qwen}<br>ZH meeting 10 min: 25.9 s, 23× real-time` },
+  { key: 'qwen', label: 'Qwen · EN talk', value: 15.5, text: '15.5 s (39×)', tip: `${SYS.qwen}<br>EN talk 10 min: 15.5 s, 39× real-time` },
+  { key: 'b2', label: '2B · ZH meeting', value: 36.8, text: '36.8 s (16×)', tip: `${SYS.b2}<br>ZH meeting 10 min: 36.8 s, 16× real-time` },
+  { key: 'b2', label: '2B · EN talk', value: 40.7, text: '40.7 s (15×)', tip: `${SYS.b2}<br>EN talk 10 min: 40.7 s, 15× real-time` },
+], 's', 50, 5);
+
+bars('c-power', [
+  { key: 'nano', label: 'Nano · ANE', value: 0.33, text: '0.33 W', tip: `${SYS.nano}<br>Neural Engine 0.33 W` },
+  { key: 'b2', label: '2B · ANE', value: 0.76, text: '0.76 W', tip: `${SYS.b2}<br>Neural Engine 0.76 W` },
+  { key: 'qwen', label: 'Qwen · GPU', value: 7.49, text: '7.49 W', tip: `${SYS.qwen}<br>GPU 7.49 W (track alone, GPU clock held; idle ~0.2 W)` },
+], 'W', 8);
+bars('c-power-mac', [
+  { key: 'nano', label: 'Nano', value: 4.95, text: '4.95 W', tip: `${SYS.nano}<br>Whole Mac 4.95 W (CPU 4.41 W)` },
+  { key: 'b2', label: '2B', value: 5.41, text: '5.41 W', tip: `${SYS.b2}<br>Whole Mac 5.41 W (CPU 4.42 W)` },
+  { key: 'qwen', label: 'Qwen3-ASR', value: 14.49, text: '14.49 W', tip: `${SYS.qwen}<br>Whole Mac 14.49 W (CPU 7.00 W, track alone)` },
+], 'W', 16);
+
+// Offline (filled) and live (ring) error rates per system, joined by a line; one block per recording.
+(function accuracy() {
+  const data = [
+    { rec: 'Chinese meeting (AISHELL-4)', rows: [['nano', 11.9, 12.0, 11.8], ['b2', 7.9, 8.5, 8.5], ['qwen', 5.4, 9.5, null]] },
+    { rec: 'English talk (googletime)', rows: [['nano', 10.2, 11.5, 13.1], ['b2', 10.1, 11.3, 13.0], ['qwen', 9.8, 11.1, null]] },
+  ];
+  const box = document.getElementById('c-acc');
+  const W = 640, labelW = 150, rowH = 28, headH = 24, gap = 10, axisH = 22, max = 14;
+  const H = data.length * (headH + 3 * rowH + gap) + axisH;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }, box);
+  const x = v => labelW + (W - labelW - 40) * v / max;
+  for (let v = 0; v <= max; v += 2) {
+    el('line', { x1: x(v), x2: x(v), y1: 0, y2: H - axisH, class: 'gridline' }, svg);
+    el('text', { x: x(v), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = v + (v === max ? ' %' : '');
+  }
+  const tip = tipFor(box);
+  let y = 0;
+  const names = { nano: 'Nano', b2: '2B', qwen: 'Qwen3-ASR' };
+  data.forEach(block => {
+    el('text', { x: 0, y: y + 16, class: 'lab', 'font-weight': 600 }, svg).textContent = block.rec;
+    y += headH;
+    block.rows.forEach(([k, off, live, cp]) => {
+      const cy = y + rowH / 2;
+      el('text', { x: labelW - 8, y: cy + 4, 'text-anchor': 'end', class: 'lab' }, svg).textContent = names[k];
+      el('line', { x1: x(off), x2: x(live), y1: cy, y2: cy, stroke: `var(--${k})`, 'stroke-width': 2 }, svg);
+      el('circle', { cx: x(off), cy, r: 5, fill: `var(--${k})`, stroke: 'var(--surface)', 'stroke-width': 2 }, svg);
+      el('circle', { cx: x(live), cy, r: 5, fill: 'var(--surface)', stroke: `var(--${k})`, 'stroke-width': 2 }, svg);
+      const right = Math.max(off, live);
+      el('text', { x: x(right) + 10, y: cy + 4, class: 'val' }, svg).textContent = `${off.toFixed(1)} → ${live.toFixed(1)}`;
+      const hit = el('rect', { x: 0, y, width: W, height: rowH, class: 'hit' }, svg);
+      hit.addEventListener('mousemove', ev => {
+        const b = box.getBoundingClientRect();
+        tip.show(`${block.rec} · ${SYS[k]}<br>Offline ${off}% · Live ${live}%` + (cp != null ? ` · Live cpCER ${cp}%` : ''), ev.clientX - b.left, ev.clientY - b.top);
+      });
+      hit.addEventListener('mouseleave', tip.hide);
+      y += rowH;
+    });
+    y += gap;
+  });
+})();
+</script>
+</html>
