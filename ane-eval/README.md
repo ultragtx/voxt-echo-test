@@ -63,3 +63,12 @@ It asks for the sudo password once, for `powermetrics`, and needs nothing else a
 ```sh
 GO=… ./power.sh                # out/power/report.md
 ```
+
+## Power of a whole meeting, in the app
+
+`power.sh` measures each model's recognition alone. `app_power.sh` measures what a whole Voxt meeting costs, in the app. Voxt Echo records a meeting while the first 150 s of the AISHELL-4 meeting play through the Mac's speakers. The system track hears the playback, and the microphone hears its echo. It runs once per mode, and you set each mode up in Voxt Echo when the script asks: Voxt Echo idle, a Qwen3-ASR meeting with power-saving off, then power-saving meetings on 2B and on Nano. For each mode it reports the whole Mac's CPU, GPU and Neural Engine power, and the CPU use of Voxt's processes, so the report shows what ran in each mode.
+
+```sh
+./app_power.sh                 # asks for the sudo password once; out/app-power/report.md
+MODES=idle,qwen,2b ./app_power.sh
+```
