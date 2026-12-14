@@ -91,6 +91,7 @@ a { color: var(--accent); }
 <section>
   <h2>结论</h2>
   <ul class="takeaways">
+    <li><b>功耗大幅下降。</b>实时识别时，加速器功耗：Nano 0.33 W、2B 0.76 W（Neural Engine），Qwen 约 7.3 W（GPU），约为 1/22 和 1/10。整机约 5 W 对 14.5 W，一小时会议少耗约 9 Wh。</li>
     <li><b>模型算得够快。</b>识别一句话（中位约 6 秒音频）：Nano 0.20 s，Qwen 0.24 s，2B 0.40 s。2B 也有实时的 15 倍速。</li>
     <li><b>真实中文会议上，2B 比 Nano 准 3–4 个点。</b>2B 实时 8.5%，比 Qwen 的实时文字（9.5%）还准。Qwen 离线最准（5.4%），GPU 会议在会后用它替换实时文字。</li>
     <li><b>英文上三个模型相差不到 1.5 个点。</b></li>
@@ -124,7 +125,27 @@ a { color: var(--accent); }
 </section>
 
 <section>
-  <h2>2. 真实录音的准确率：离线和实时</h2>
+  <h2>2. 功耗（实时）</h2>
+  <p class="muted">AISHELL-4 会议前 150 秒按实时速度播放，取第 25–145 秒的平均功率，<code>powermetrics</code> 每 0.5 秒采样一次。Neural Engine 上是合并立体声流（Silero + Nemotron 3），Qwen 用 Voxt GPU 会议的实时轨。</p>
+  <div class="card">
+    <div class="legend"><span class="key"><span class="sw" style="background:var(--nano)"></span>Nano（ANE）</span><span class="key"><span class="sw" style="background:var(--b2)"></span>2B（ANE）</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen3-ASR（GPU）</span></div>
+    <h3>识别所用加速器的功耗（W）</h3>
+    <div class="chart" id="c-power"></div>
+    <h3>整机功耗（W）</h3>
+    <div class="chart" id="c-power-mac"></div>
+    <details><summary>数据表</summary><div class="wrap tbl"><table>
+      <tr><th>系统</th><th class="n">Neural Engine</th><th class="n">GPU</th><th class="n">CPU</th><th class="n">整机</th></tr>
+      <tr><td>Cohere Nano（ANE）</td><td class="n">0.33 W</td><td class="n">0.21 W</td><td class="n">4.41 W</td><td class="n">4.95 W</td></tr>
+      <tr><td>Cohere 2B（ANE）</td><td class="n">0.76 W</td><td class="n">0.23 W</td><td class="n">4.42 W</td><td class="n">5.41 W</td></tr>
+      <tr><td>Qwen3-ASR 1.7B（GPU）</td><td class="n">0 W</td><td class="n">7.49 W</td><td class="n">7.00 W</td><td class="n">14.49 W</td></tr>
+      <tr><td>空闲（前 / 后）</td><td class="n">0 W</td><td class="n">0.24 / 0.35 W</td><td class="n">6.27 / 6.31 W</td><td class="n">6.50 / 6.66 W</td></tr>
+    </table></div></details>
+  </div>
+  <p class="note">GPU 和 Neural Engine 的读数很稳定。CPU 读数受测量期间其他后台任务影响，按 30 秒分段在 2.6–11.8 W 之间波动，所以整机数字只是近似值；空闲时段恰好比 Neural Engine 运行时还高，不能用来算"高于空闲"。</p>
+</section>
+
+<section>
+  <h2>3. 真实录音的准确率：离线和实时</h2>
   <p class="muted">两段录音各取前 10 分钟：AISHELL-4 的一场中文会议（远场、5 人），googletime 的一条英文长访谈（4 人）。数据来自 Hugging Face 上 zhaochenyang20 的带时间戳评测集。错误率中文按字、英文按词，计分方式与 Voxt 一致。实时每 100 ms 送一块，按真实速度播放。</p>
   <div class="card">
     <div class="legend"><span class="key"><span class="sw dot" style="background:var(--muted)"></span>离线</span><span class="key"><span class="sw ring" style="border-color:var(--muted)"></span>实时</span><span class="key"><span class="sw" style="background:var(--nano)"></span>Nano</span><span class="key"><span class="sw" style="background:var(--b2)"></span>2B</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen</span></div>
@@ -144,7 +165,7 @@ a { color: var(--accent); }
 </section>
 
 <section>
-  <h2>3. Voxt 自带评测集（合成语音）</h2>
+  <h2>4. Voxt 自带评测集（合成语音）</h2>
   <p class="muted"><code>Voxt/testdata/eval</code>：29 段 TTS 合成语音，5 种音色，每段 1.6–10 秒；另有两段约 100 秒的拼接长音频。我们用这些片段拼了一场 191 秒的立体声会议：4 个远端音色在系统声音轨，Vivian 当“我”在麦克风轨。会议分两种情况：戴耳机（无回声），以及外放（回声 0.3，延迟 2 ms）。这套数据很短，只适合做快速检查。</p>
   <div class="card">
     <h3>短句，离线错误率</h3>
@@ -173,13 +194,14 @@ a { color: var(--accent); }
 </section>
 
 <section>
-  <h2>4. 方法和复现</h2>
+  <h2>5. 方法和复现</h2>
   <ul class="takeaways">
     <li>离线：整段一次性送入。单轨用 <code>voxtnew-ane file</code>，和会后收尾时 <code>ane.Engine.Transcribe</code> 走同一条路。</li>
     <li>实时：每 100 ms 按墙钟时间送一块，模拟会议采集。</li>
     <li>Qwen：<code>qwen_longform_test.go</code> 通过 Voxt 自带的 omni 运行时加载 Qwen3-ASR 1.7B（8-bit，带 DFlash 草稿和 Silero），运行时临时拷进 <code>Voxt/app</code>，跑完删除。</li>
     <li>复现：<code>./run.sh</code> 跑合成评测集，每个模型约 10 分钟；<code>./longform.sh</code> 跑真实录音，约 1 小时。见 <a href="https://github.com/ultragtx/voxt-echo-test/tree/main/ane-eval">README</a>。</li>
-    <li>没测的：功耗、Qwen 的 MOSS 说话人、多场会议的方差、几十分钟以上的整场会议。</li>
+    <li>功耗：<code>./power.sh</code>（需要 sudo 运行 <code>powermetrics</code>，约 12 分钟）。</li>
+    <li>没测的：Qwen 的 MOSS 说话人、多场会议的方差、几十分钟以上的整场会议、离线收尾的功耗。</li>
   </ul>
 </section>
 </div>
@@ -249,6 +271,17 @@ bars('c-whole', [
   { key: 'b2', label: '2B · 中文会议', value: 36.8, text: '36.8 s（16×）', tip: `${SYS.b2}<br>中文会议 10 min：36.8 s，16 倍实时` },
   { key: 'b2', label: '2B · 英文访谈', value: 40.7, text: '40.7 s（15×）', tip: `${SYS.b2}<br>英文访谈 10 min：40.7 s，15 倍实时` },
 ], 's', 50, 5);
+
+bars('c-power', [
+  { key: 'nano', label: 'Nano · ANE', value: 0.33, text: '0.33 W', tip: `${SYS.nano}<br>Neural Engine 0.33 W` },
+  { key: 'b2', label: '2B · ANE', value: 0.76, text: '0.76 W', tip: `${SYS.b2}<br>Neural Engine 0.76 W` },
+  { key: 'qwen', label: 'Qwen · GPU', value: 7.49, text: '7.49 W', tip: `${SYS.qwen}<br>GPU 7.49 W（空闲约 0.2 W）` },
+], 'W', 8);
+bars('c-power-mac', [
+  { key: 'nano', label: 'Nano', value: 4.95, text: '4.95 W', tip: `${SYS.nano}<br>整机 4.95 W（CPU 4.41 W）` },
+  { key: 'b2', label: '2B', value: 5.41, text: '5.41 W', tip: `${SYS.b2}<br>整机 5.41 W（CPU 4.42 W）` },
+  { key: 'qwen', label: 'Qwen3-ASR', value: 14.49, text: '14.49 W', tip: `${SYS.qwen}<br>整机 14.49 W（CPU 7.00 W）` },
+], 'W', 16);
 
 // Offline (filled) and live (ring) error rates per system, joined by a line; one block per recording.
 (function accuracy() {

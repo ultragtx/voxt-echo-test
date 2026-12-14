@@ -11,7 +11,7 @@ OMNI=${OMNI:-/Applications/Voxt.app/Contents/Resources/omni}
 GO=${GO:-go}
 snap() { ls -d "$MODELS/models--$1/snapshots/"*/ | head -1; }
 py() { uv run -q --no-project --with numpy --with huggingface_hub python -I "$@"; }
-sudo -v
+sudo /usr/bin/powermetrics -n 1 -i 100 --samplers cpu_power >/dev/null  # asks for the password once
 mkdir -p out/power
 [ -f out/longform/items.json ] || py longform.py prep
 (cd "$VOXT/helper" && swift build -c release --product voxtnew-ane >/dev/null)

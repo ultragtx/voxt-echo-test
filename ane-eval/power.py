@@ -4,8 +4,8 @@ meeting track, qwen_longform_test.go), with powermetrics sampling the whole Mac 
 power is the average over its seconds 25-145 (after the model loads and the stream settles). The baseline
 is the Mac idle, before and after. Writes out/power/power.json and prints a Markdown table.
 
-Needs sudo for powermetrics: run power.sh, which asks for the password once. Quit Voxt and Voxt Echo first,
-and leave the Mac alone while it runs (about 12 minutes).
+Needs `sudo powermetrics`: run power.sh, which asks for the password once, or allow powermetrics without a
+password (README). Quit Voxt and Voxt Echo first, and leave the Mac alone while it runs (about 12 minutes).
 """
 import argparse
 import datetime
@@ -28,11 +28,6 @@ SECONDS, SKIP, WINDOW = 150, 25, 120
 IDLE = 60
 LABEL = {'idle': 'Mac idle', 'nano': 'Cohere Nano, Neural Engine', '2b': 'Cohere 2B, Neural Engine',
          'qwen': 'Qwen3-ASR 1.7B, GPU'}
-
-
-def sudo_keepalive(stop):
-    while not stop.wait(60):
-        subprocess.run(['sudo', '-n', '-v'], check=False)
 
 
 def samples(path):
@@ -100,14 +95,23 @@ def run(args):
     if subprocess.run(['pgrep', '-x', 'Voxt'], capture_output=True).returncode == 0 or \
             subprocess.run(['pgrep', '-x', 'Voxt Echo'], capture_output=True).returncode == 0:
         raise SystemExit('Quit Voxt and Voxt Echo first: they would add their own power.')
-    if subprocess.run(['sudo', '-n', 'true']).returncode != 0:
-        raise SystemExit('powermetrics needs sudo: run power.sh, or `sudo -v` first.')
+    if subprocess.run(['sudo', '-n', '/usr/bin/powermetrics', '-n', '1', '-i', '100', '--samplers', 'cpu_power'],
+                      capture_output=True).returncode != 0:
+        raise SystemExit('powermetrics needs sudo: run power.sh, or allow it without a password (README).')
     os.makedirs(OUT, exist_ok=True)
     test_bin = build_qwen(args)  # before measuring: a build would use the CPU
     raw = f'{OUT}/powermetrics.txt'
-    stop = threading.Event()
-    threading.Thread(target=sudo_keepalive, args=(stop,), daemon=True).start()
-    pm = subprocess.Popen(['sudo', '-n', 'powermetrics', '--samplers', 'cpu_power,gpu_power,ane_power', '-i', '500', '-o', raw])
+    # powermetrics writes to our pipe; closing the pipe ends it (SIGPIPE), so it needs no sudo kill.
+    pm = subprocess.Popen(['sudo', '-n', '/usr/bin/powermetrics', '--samplers', 'cpu_power,gpu_power,ane_power', '-i', '500'],
+                          stdout=subprocess.PIPE)
+    sink = open(raw, 'wb')
+    def copy():
+        try:
+            shutil.copyfileobj(pm.stdout, sink)
+        except ValueError:
+            pass  # the pipe was closed to end powermetrics
+    copier = threading.Thread(target=copy, daemon=True)
+    copier.start()
     windows = {}
     try:
         time.sleep(5)
@@ -128,9 +132,13 @@ def run(args):
         time.sleep(IDLE)
         windows['idle-after'] = (t + 5, t + IDLE)
     finally:
-        subprocess.run(['sudo', '-n', 'kill', '-INT', str(pm.pid)], check=False)
-        pm.wait()
-        stop.set()
+        time.sleep(1)
+        pm.stdout.close()
+        try:
+            pm.wait(10)
+        except subprocess.TimeoutExpired:
+            print('powermetrics did not exit; it stops at its next sample', file=sys.stderr)
+        sink.close()
     ss = samples(raw)
     res = {k: average(ss, a, b) for k, (a, b) in windows.items()}
     res['idle'] = {k: (res['idle-before'][k] + res['idle-after'][k]) / 2 for k in ('cpu', 'gpu', 'ane', 'combined')}
