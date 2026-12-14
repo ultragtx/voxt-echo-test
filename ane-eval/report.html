@@ -92,7 +92,7 @@ a { color: var(--accent); }
 <section>
   <h2>结论</h2>
   <ul class="takeaways">
-    <li><b>功耗大幅下降。</b>实时识别时，加速器功耗：Nano 0.33 W、2B 0.76 W（Neural Engine），Qwen 约 7.3 W（GPU），约为 1/22 和 1/10。整机约 5 W 对 14.5 W，一小时会议少耗约 9 Wh。</li>
+    <li><b>整场会议的功耗大幅下降。</b>在 app 里开同一场会议：Qwen 模式整机 24.4 W（GPU 18.8 W），省电模式 2B 6.5 W、Nano 5.4 W。比空闲多耗的部分从 20.3 W 降到 2.3 W 和 1.3 W，约为 1/9 和 1/15；一小时会议少耗约 18–19 Wh。</li>
     <li><b>模型算得够快。</b>识别一句话（中位约 6 秒音频）：Nano 0.20 s，Qwen 0.24 s，2B 0.40 s。2B 也有实时的 15 倍速。</li>
     <li><b>真实中文会议上，2B 比 Nano 准 3–4 个点。</b>2B 实时 8.5%，比 Qwen 的实时文字（9.5%）还准。Qwen 离线最准（5.4%），GPU 会议在会后用它替换实时文字。</li>
     <li><b>英文上三个模型相差不到 1.5 个点。</b></li>
@@ -127,6 +127,21 @@ a { color: var(--accent); }
 
 <section>
   <h2>2. 功耗（实时）</h2>
+  <h3>整场会议（app 内实测）</h3>
+  <p class="muted">Voxt Echo 开一场会议（会议模式，两轨都录），同时用扬声器播放 AISHELL-4 会议前 150 秒：系统声音轨录到播放内容，麦克风收到外放回声。取第 25–145 秒的平均功率。省电模式走合并立体声流（Silero + Nemotron 3）。</p>
+  <div class="card">
+    <h3>整机功耗（W）</h3>
+    <div class="chart" id="c-app-power"></div>
+    <div class="wrap tbl"><table>
+      <tr><th>模式</th><th class="n">整机</th><th class="n">比空闲多</th><th class="n">CPU</th><th class="n">GPU</th><th class="n">ANE</th><th>占 CPU 的进程</th></tr>
+      <tr><td>空闲（Echo 开着，不开会）</td><td class="n">4.12 W</td><td class="n"></td><td class="n">3.23 W</td><td class="n">0.88 W</td><td class="n">0 W</td><td></td></tr>
+      <tr><td>Qwen3-ASR 会议（省电关）</td><td class="n">24.41 W</td><td class="n">+20.3 W</td><td class="n">5.61 W</td><td class="n">18.80 W</td><td class="n">0 W</td><td>qwen3_asr_server 23%，Voxt Echo 22%，silero_vad_server 5%</td></tr>
+      <tr><td>省电会议，2B</td><td class="n">6.46 W</td><td class="n">+2.3 W</td><td class="n">4.26 W</td><td class="n">1.47 W</td><td class="n">0.73 W</td><td>Voxt Echo 22%，voxtnew-ane 10%</td></tr>
+      <tr><td>省电会议，Nano</td><td class="n">5.44 W</td><td class="n">+1.3 W</td><td class="n">3.68 W</td><td class="n">1.45 W</td><td class="n">0.32 W</td><td>Voxt Echo 27%，voxtnew-ane 10%</td></tr>
+    </table></div>
+  </div>
+  <p class="note">Qwen 模式的 GPU 18.8 W 包括两轨的实时识别、GPU 上的 Silero 和锁频（GPU 一直停在最高频）。省电模式 GPU 只比空闲高约 0.6 W。一小时会议比空闲多耗：Qwen 约 20 Wh（14 寸 M1 Max 电池 70 Wh 的 29%），2B 约 2.3 Wh，Nano 约 1.3 Wh。</p>
+  <h3>识别本身（测试程序）</h3>
   <p class="muted">AISHELL-4 会议前 150 秒按实时速度播放，取第 25–145 秒的平均功率，<code>powermetrics</code> 每 0.5 秒采样一次。Neural Engine 上是合并立体声流（Silero + Nemotron 3），Qwen 用 Voxt GPU 会议的实时轨。</p>
   <div class="card">
     <div class="legend"><span class="key"><span class="sw" style="background:var(--nano)"></span>Nano（ANE）</span><span class="key"><span class="sw" style="background:var(--b2)"></span>2B（ANE）</span><span class="key"><span class="sw" style="background:var(--qwen)"></span>Qwen3-ASR（GPU）</span></div>
@@ -273,6 +288,11 @@ bars('c-whole', [
   { key: 'b2', label: '2B · 英文访谈', value: 40.7, text: '40.7 s（15×）', tip: `${SYS.b2}<br>英文访谈 10 min：40.7 s，15 倍实时` },
 ], 's', 50, 5);
 
+bars('c-app-power', [
+  { key: 'qwen', label: 'Qwen 会议', value: 24.41, text: '24.41 W', tip: `${SYS.qwen}<br>整机 24.41 W · GPU 18.80 W` },
+  { key: 'b2', label: '省电 · 2B', value: 6.46, text: '6.46 W', tip: `${SYS.b2}<br>整机 6.46 W · ANE 0.73 W · GPU 1.47 W` },
+  { key: 'nano', label: '省电 · Nano', value: 5.44, text: '5.44 W', tip: `${SYS.nano}<br>整机 5.44 W · ANE 0.32 W · GPU 1.45 W` },
+], 'W', 25, 5);
 bars('c-power', [
   { key: 'nano', label: 'Nano · ANE', value: 0.33, text: '0.33 W', tip: `${SYS.nano}<br>Neural Engine 0.33 W` },
   { key: 'b2', label: '2B · ANE', value: 0.76, text: '0.76 W', tip: `${SYS.b2}<br>Neural Engine 0.76 W` },
