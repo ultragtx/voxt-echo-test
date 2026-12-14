@@ -61,3 +61,7 @@ It prints how much later each chirp is in `mic.wav` than in `system.wav`. Aligne
 ## M4A accuracy
 
 [m4a-accuracy/](m4a-accuracy/) measures what keeping meeting recordings as M4A (AAC) costs Voxt's final-pass models: the eval set's error rate on WAV and after an M4A round trip, with every transcript that changed.
+
+## Power-saving meetings
+
+[ane-eval/](ane-eval/) measures Voxt's power-saving meetings (Cohere Transcribe 2 on the Neural Engine, with Silero and Nemotron 3) on Voxt's own eval set. It reports error rates, speaker labels, piece latency and Neural Engine load, offline and live at real time.
