@@ -53,3 +53,13 @@ The defaults expect Voxt at `../../sglang-omni/Voxt` and the diarizer at `../../
 ```sh
 GO=… ./longform.sh             # Voxt's Go toolchain; OMNI defaults to the installed Voxt's runtime
 ```
+
+## Power, live
+
+`power.sh` measures the whole Mac's power with `powermetrics` while a meeting is recognised live. It plays the first 150 s of the AISHELL-4 meeting at real time on Nano and on 2B (the merged stereo stream with Silero and Nemotron 3), then on Qwen3-ASR (Voxt's GPU meeting track, `qwen_longform_test.go` in live mode). Each system's power is the average over its seconds 25–145, after the model has loaded and the stream has settled. The baseline is the Mac idle, measured before and after. It takes about 12 minutes.
+
+It asks for the sudo password once, for `powermetrics`. Quit Voxt and Voxt Echo first and leave the Mac alone while it runs. Qwen runs on Voxt's omni runtime as the installed Voxt ships it, so its GPU clock setting is the app's.
+
+```sh
+GO=… ./power.sh                # out/power/report.md
+```

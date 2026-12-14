@@ -7,6 +7,8 @@ package main
 //
 //	VOXTNEW_EVAL=1 VOXTNEW_OMNI_RUNTIME=/Applications/Voxt.app/Contents/Resources/omni \
 //	LONGFORM_ITEMS=…/out/longform/items.json LONGFORM_OUT=…/out/longform/qwen.json \
+//	LONGFORM_MODE=live runs only the live part on the first recording, LONGFORM_SECONDS cuts it
+//	(power.py); each part records its wall-clock start and end (unix seconds).
 //	LONGFORM_SEGS=…/out/longform/segs.jsonl LONGFORM_SEGS_OUT=…/out/longform/segs-qwen.json \
 //	go test -count=1 -timeout 2h -run '^TestLongformQwen(Segments)?$' -v ./app
 
@@ -14,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -51,16 +54,27 @@ func TestLongformQwen(t *testing.T) {
 	a, v := longformQwen(t, e)
 	ctx := context.Background()
 	tuning := session.PieceTuning(settings.Defaults().Tuning.ASR)
+	mode := os.Getenv("LONGFORM_MODE")
+	if mode != "" {
+		items = items[:1]
+	}
+	unix := func(t time.Time) float64 { return float64(t.UnixNano()) / 1e9 }
 	var out []map[string]any
 	for _, it := range items {
 		pcm := zzPCMLongform(t, it.Wav)
-		t0 := time.Now()
-		res, err := a.Transcribe(ctx, asr.FileRequest{Audio: pcm, Format: "pcm", SampleRate: asr.SampleRate, Lang: it.Lang})
-		if err != nil {
-			t.Fatalf("%s offline: %v", it.ID, err)
+		if secs, err := strconv.Atoi(os.Getenv("LONGFORM_SECONDS")); err == nil {
+			pcm = pcm[:min(len(pcm), secs*asr.SampleRate*2)]
 		}
-		offline := map[string]any{"text": res.Text, "sec": time.Since(t0).Seconds()}
-		t.Logf("%s offline in %v", it.ID, time.Since(t0).Round(time.Second))
+		row := map[string]any{"id": it.ID}
+		if mode != "live" {
+			t0 := time.Now()
+			res, err := a.Transcribe(ctx, asr.FileRequest{Audio: pcm, Format: "pcm", SampleRate: asr.SampleRate, Lang: it.Lang})
+			if err != nil {
+				t.Fatalf("%s offline: %v", it.ID, err)
+			}
+			row["offline"] = map[string]any{"text": res.Text, "sec": time.Since(t0).Seconds(), "start": unix(t0), "end": unix(time.Now())}
+			t.Logf("%s offline in %v", it.ID, time.Since(t0).Round(time.Second))
+		}
 
 		ms, err := v.Open(ctx)
 		if err != nil {
@@ -103,8 +117,8 @@ func TestLongformQwen(t *testing.T) {
 		if it.Lang == "en" {
 			sep = " "
 		}
-		out = append(out, map[string]any{"id": it.ID, "offline": offline,
-			"live": map[string]any{"text": strings.Join(texts, sep), "lines": lines, "finish": took.Seconds()}})
+		row["live"] = map[string]any{"text": strings.Join(texts, sep), "lines": lines, "finish": took.Seconds(), "start": unix(start), "end": unix(finish)}
+		out = append(out, row)
 		t.Logf("%s live: %d lines", it.ID, len(lines))
 		mu.Unlock()
 	}
