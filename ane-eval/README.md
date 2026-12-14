@@ -38,3 +38,16 @@ The defaults expect Voxt at `../../sglang-omni/Voxt` and the diarizer at `../../
 `out/` keeps each run's raw results (`<model>.json`: every piece with its times, speaker and lag) and the meeting audio. `results/` keeps the reports.
 
 `python3 -I score.py` checks the scorer.
+
+## Real recordings, against Qwen3-ASR
+
+`longform.sh` is a short usability check on real long speech. It uses the first 10 minutes of one AISHELL-4 meeting (Chinese, far field, 5 speakers) and of one googletime episode (English, long-form talk). Both come from zhaochenyang20's timestamped eval sets on the Hugging Face Hub. Nano and 2B on the Neural Engine run against Qwen3-ASR 1.7B with its draft, Voxt's GPU meeting model.
+
+- **Model compute**: every model recognises the same sentences one at a time, then each recording whole. This is the cost of recognising a sentence, apart from how a live stream decides where sentences end.
+- **Accuracy**: offline, and live at real time. On the Neural Engine the live stream is the merged stereo stream. On Qwen it is `meeting.Live`, as Voxt's GPU meetings run it.
+
+`qwen_longform_test.go` drives Qwen through Voxt's own omni runtime. `longform.sh` copies it into `Voxt/app` for the run and removes it after. A full run takes about an hour (`SKIP_LIVE=1` runs only the timings). The audio stays in `out/longform/`.
+
+```sh
+GO=… ./longform.sh             # Voxt's Go toolchain; OMNI defaults to the installed Voxt's runtime
+```
