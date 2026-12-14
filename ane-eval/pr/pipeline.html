@@ -49,12 +49,14 @@
   <g class="io"><rect x="720" y="270" width="200" height="44"/><text class="t" x="820" y="297" text-anchor="middle">Mixed to one track</text></g>
   <g class="cpu"><rect x="600" y="350" width="220" height="60"/><text class="t" x="710" y="376" text-anchor="middle">Silero VAD (CPU)</text><text class="s" x="710" y="396" text-anchor="middle">cuts sentences</text></g>
   <g class="ane"><rect x="860" y="350" width="220" height="60"/><text class="t" x="970" y="376" text-anchor="middle">Nemotron 3 (ANE)</text><text class="s" x="970" y="396" text-anchor="middle">anonymous speakers</text></g>
-  <g class="cpu"><rect x="1110" y="270" width="210" height="60"/><text class="t" x="1215" y="296" text-anchor="middle">Silero per channel (CPU)</text><text class="s" x="1215" y="316" text-anchor="middle">speech on mic vs system</text></g>
+  <g class="cpu"><rect x="1090" y="290" width="112" height="56"/><text class="t" x="1146" y="314" text-anchor="middle">Silero (CPU)</text><text class="s" x="1146" y="333" text-anchor="middle">mic channel</text></g>
+  <g class="cpu"><rect x="1214" y="290" width="112" height="56"/><text class="t" x="1270" y="314" text-anchor="middle">Silero (CPU)</text><text class="s" x="1270" y="333" text-anchor="middle">system channel</text></g>
   <path class="a" d="M780 314 V330 H710 V348"/><path class="a" d="M860 314 V330 H970 V348"/>
-  <path class="a" d="M985 230 V250 H1215 V268"/>
+  <path class="a" d="M985 230 V262 H1146 V288"/><path class="a" d="M1146 262 H1270 V288"/>
+  <text class="s" x="1152" y="282">left</text><text class="s" x="1276" y="282">right</text>
   <g class="ane"><rect x="600" y="450" width="220" height="60"/><text class="t" x="710" y="476" text-anchor="middle">Cohere Transcribe 2 (ANE)</text><text class="s" x="710" y="496" text-anchor="middle">2B or Nano, live + final</text></g>
-  <g class="io"><rect x="1110" y="450" width="210" height="60"/><text class="t" x="1215" y="476" text-anchor="middle">Which speaker is "me"</text><text class="s" x="1215" y="496" text-anchor="middle">speaks on the mic, not the system</text></g>
-  <path class="a" d="M710 410 V448"/><path class="a" d="M1215 330 V448"/><path class="a" d="M1080 380 H1150 V448"/>
+  <g class="io"><rect x="1110" y="450" width="210" height="60"/><text class="t" x="1215" y="476" text-anchor="middle">Which speaker is "me"</text><text class="s" x="1215" y="496" text-anchor="middle">speech on the mic, not the system</text></g>
+  <path class="a" d="M710 410 V448"/><path class="a" d="M1146 346 V448"/><path class="a" d="M1270 346 V448"/><path class="a" d="M1080 380 H1092 V480 H1108"/>
   <g class="io"><rect x="820" y="570" width="300" height="50"/><text class="t" x="970" y="600" text-anchor="middle">Transcript lines with speakers</text></g>
   <path class="a" d="M710 510 V595 H818"/><path class="a" d="M1215 510 V595 H1122"/>
   <text class="t" x="1335" y="72" text-anchor="end" style="font-weight:600">Whole Mac: 6.5 W (2B) · 5.4 W (Nano)</text>
